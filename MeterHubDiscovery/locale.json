@@ -126,7 +126,8 @@
             "🙈 Hidden: %s — to show again, clear the \"Hidden\" checkbox. Hidden sections keep working, only the display is missing.": "🙈 Ausgeblendet: %s — zum Wiederzeigen den Haken bei „Ausgeblendet\" entfernen. Ausgeblendete Bereiche arbeiten weiter, nur die Anzeige fehlt.",
             "🛠️  Create": "🛠️  Erstellen",
             "🧡  About this module": "🧡  Über dieses Modul",
-            "🪟  Form: layout%s": "🪟  Formular: Aufbau%s"
+            "🪟  Form: layout%s": "🪟  Formular: Aufbau%s",
+            "MeterHubDiscovery": "NRG-Stack MeterHub Suche"
         }
     }
 }

@@ -93,6 +93,11 @@ foreach ($mods as $m => $p) {
     check("$m: kein deutscher Text mehr im Code", !$german, count($german) . ' verdächtig: ' . implode(' | ', $ex));
     // 3) tote Einträge
     $litset = []; foreach ($lits as [$txt]) { $litset[$txt] = true; }
+    // Der Modulname (module.json) ist ein Sonderfall: die Konsole übersetzt ihn in der Spalte „Typ“ über locale.json (SUITE.md,
+    // „Typ-Spalte: lesbarer Modulname“, 0.42.7). Er steht in keinem Quelltext und muss trotzdem da sein, gleich dem deutschen Alias.
+    $mj = json_decode((string)file_get_contents(__DIR__ . "/../$m/module.json"), true);
+    $litset[$mj['name']] = true;
+    check("$m: Modulname steht in locale.json (Spalte „Typ“) und entspricht dem Alias", ($de[$mj['name']] ?? null) === ($mj['aliases'][0] ?? '-'), var_export($de[$mj['name']] ?? null, true));
     $dead = array_filter(array_keys($de), fn($k) => !isset($litset[$k]));
     check("$m: keine toten Einträge in locale.json", !$dead, count($dead) . ' tot, z. B. ' . substr(json_encode(array_slice(array_values($dead), 0, 2), JSON_UNESCAPED_UNICODE), 0, 160));
     // 4) Platzhalter

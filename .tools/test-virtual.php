@@ -267,6 +267,8 @@ class IPSModule
     protected function SendDebug($sender, $msg, $format) {}
     public function UpdateFormField($f, $p, $v) { $GLOBALS['FORMFIELDS'][$f][$p] = (in_array($p, ['caption', 'label'], true) && is_string($v)) ? i18n_tr($v) : $v; }   // die Konsole übersetzt auch nachgeschobene Texte
     public function LogMessage($m, $type) { $GLOBALS['LOGMSG'][] = $m; }
+    public function GetBuffer($n) { return $GLOBALS["BUFV"][$this->InstanceID][$n] ?? ""; }
+    public function SetBuffer($n, $v) { $GLOBALS["BUFV"][$this->InstanceID][$n] = $v; }
     protected function ReloadForm() {}
     protected function RegisterAttributeString($n, $v) { $this->defs['@' . $n] = $v; }
     public function ReadAttributeString($n)  { return (string)($GLOBALS['ATTR'][$this->InstanceID][$n] ?? $this->defs['@' . $n] ?? ''); }
@@ -3587,6 +3589,42 @@ $GLOBALS['INSTMOD'][7200] = '{BBE2C593-1A91-426D-A714-29A9C7E87589}';
 $v68b->AddDeviceAs(7000, 100);
 check('68d: nur Summanden, nichts abgezogen → keine Warnung', !str_contains(implode("\n", $warn68($v68b)), 'Netzanschluss'));
 unset($GLOBALS['INSTMOD'][7200]);
+
+echo "\n69) Virtueller Zähler: Quelle mit Fehlerstatus wird gewarnt, Summe läuft weiter (0.42.7)\n";
+$fs = new ReflectionMethod('MeterHubVirtual', 'Warnings');
+$vIid = IPS_CreateInstance('{ADF18291-2E60-4354-92F5-B96863C127C8}');
+obj(7600, 1, 'Zähler Keller', 10); $GLOBALS['INSTMOD'][7600] = '{BAB8E05C-9150-43B9-9F2B-E5215FA54F0A}';
+obj(7601, 0, 'Werte', 7600);   // Kategorie zwischen Instanz und Variable wird übersprungen
+vari(7602, 'Leistung', 7601, 'power_total', 'NRG.Watt', 500.0);
+obj(7610, 1, 'Zähler Dach', 10); $GLOBALS['INSTMOD'][7610] = '{BAB8E05C-9150-43B9-9F2B-E5215FA54F0A}';
+vari(7611, 'Leistung Dach', 7610, 'power_total', 'NRG.Watt', 100.0);
+$rows69 = [
+    ['name' => 'Keller', 'factor' => 100.0, 'power' => 7602, 'imp' => 0, 'exp' => 0, 'switch' => 0],
+    ['name' => 'Dach',   'factor' => 100.0, 'power' => 7611, 'imp' => 0, 'exp' => 0, 'switch' => 0],
+];
+$warn69 = fn() => implode("\n", $fs->invoke(new MeterHubVirtual($vIid), $rows69));
+$GLOBALS['INSTSTATUS'][7600] = 102; $GLOBALS['INSTSTATUS'][7610] = 102;
+check('69a: beide Quellen aktiv: keine Fehler-Warnung', !str_contains($warn69(), 'Fehler'), $warn69());
+$GLOBALS['INSTSTATUS'][7600] = 201;
+$w = $warn69();
+check('69b: Quelle mit Status 201: Warnung nennt Mitglied-Zeile, Quelle und Status', str_contains($w, 'Zeile 1') && str_contains($w, 'Zähler Keller') && str_contains($w, '201'), $w);
+check('69c: nur das betroffene Mitglied', !str_contains($w, 'Zähler Dach'), $w);
+$GLOBALS['INSTSTATUS'][7600] = 104;
+check('69d: inaktiv (104) ist kein Fehler', !str_contains($warn69(), 'Fehler'), $warn69());
+$GLOBALS['INSTSTATUS'][7600] = 102;
+// Protokoll: einmal beim Ausfall, einmal bei der Wiederkehr — auch ohne geöffnetes Formular
+$nf = new ReflectionMethod('MeterHubVirtual', 'NoteFailedSources');
+$v69 = new MeterHubVirtual($vIid);
+$log69 = function () use ($nf, $v69, $rows69) { $GLOBALS['LOGMSG'] = []; $nf->invoke($v69, $rows69); return implode("\n", $GLOBALS['LOGMSG']); };
+check('69e: alles in Ordnung: keine Meldung', $log69() === '', $log69());
+$GLOBALS['INSTSTATUS'][7600] = 201;
+$l = $log69();
+check('69f: Ausfall: eine Meldung mit Quelle und Status', substr_count($l, 'Zähler Keller') === 1 && str_contains($l, '201') && count($GLOBALS['LOGMSG']) === 1, $l);
+check('69g: nächster Takt: keine zweite Meldung', $log69() === '', $log69());
+$GLOBALS['INSTSTATUS'][7600] = 102;
+$l = $log69();
+check('69h: Wiederkehr: eine Meldung', str_contains($l, 'Zähler Keller') && str_contains($l, 'keinen Fehler') && count($GLOBALS['LOGMSG']) === 1, $l);
+check('69i: danach wieder still', $log69() === '');
 
 echo "\n" . ($fails === 0 ? "ALLE PRÜFUNGEN BESTANDEN\n" : "$fails PRÜFUNG(EN) FEHLGESCHLAGEN\n");
 exit($fails === 0 ? 0 : 1);

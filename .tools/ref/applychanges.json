@@ -4501,46 +4501,52 @@
                     "Wirksamer Sollwert (Ist, %)",
                     2,
                     "NRG.Percent",
-                    "angelegt_als_2"
+                    "angelegt_als_3"
                 ],
                 "connected": [
                     "Verbindung",
                     0,
                     "~Alert.Reversed",
-                    "angelegt_als_4"
+                    "angelegt_als_5"
                 ],
                 "ctl_write_fail_count": [
                     "Fehlgeschlagene Befehle (Anzahl)",
                     1,
                     "",
-                    "angelegt_als_5"
+                    "angelegt_als_6"
                 ],
                 "ctl_write_fail_text": [
                     "Letzter Fehler",
                     3,
                     "",
-                    "angelegt_als_7"
+                    "angelegt_als_8"
                 ],
                 "ctl_write_fail_time": [
                     "Letzter fehlgeschlagener Befehl",
                     1,
                     "~UnixTimestamp",
-                    "angelegt_als_6"
+                    "angelegt_als_7"
                 ],
                 "ctl_write_ok_time": [
                     "Letzter erfolgreicher Befehl",
                     1,
                     "~UnixTimestamp",
-                    "angelegt_als_8"
+                    "angelegt_als_9"
                 ],
                 "frequency": [
                     "Netzfrequenz",
                     2,
                     "MHB.Hz",
-                    "angelegt_als_3"
+                    "angelegt_als_4"
+                ],
+                "power_inverters": [
+                    "Wechselrichter-Wirkleistung (Summe)",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_2"
                 ],
                 "power_total": [
-                    "Einspeiseleistung (Ist)",
+                    "Wirkleistung (Ist, Netzübergabepunkt)",
                     2,
                     "NRG.Watt",
                     "angelegt_als_1"
@@ -5260,7 +5266,7 @@
             "schreibzugriffe": [],
             "sperre": "",
             "protokoll": [
-                "„Bezug/Einspeisung vertauscht\" eingeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10312 ↔ #10313, #10340 ↔ #10341). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
+                "„Bezug/Einspeisung vertauscht\" eingeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10320 ↔ #10321, #10348 ↔ #10349). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
             ],
             "warnungen": [],
             "variablen": {
@@ -5480,7 +5486,7 @@
             "schreibzugriffe": [],
             "sperre": "",
             "protokoll": [
-                "„Bezug/Einspeisung vertauscht\" ausgeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10313 ↔ #10312, #10341 ↔ #10340). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
+                "„Bezug/Einspeisung vertauscht\" ausgeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10321 ↔ #10320, #10349 ↔ #10348). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
             ],
             "warnungen": [],
             "variablen": {

@@ -13,7 +13,8 @@
             "⚠️ New connection path, not yet tried on many devices (SUITE.md 9j). Do not operate write-capable meter types (blue'Log RPC/Power Control) over it.": "⚠️ Neuer Verbindungsweg, noch nicht an vielen Geräten erprobt (SUITE.md 9j). Schreibende Zählertypen (blue'Log RPC/Power Control) nicht darüber betreiben.",
             "⚠️ No gateway connected yet — choose this device's matching native \"ModBus gateway\" above via \"Change gateway\". Until then this bridge delivers no values to the hub.": "⚠️ Noch kein Gateway verbunden — oben über „Gateway ändern\" das passende native „ModBus Gateway\" dieses Geräts wählen. Bis dahin liefert diese Brücke dem Hub keine Werte.",
             "✅ Connected to ModBus gateway %s — unit ID %s (source: property \"DeviceID\" at the gateway).": "✅ Verbunden mit ModBus Gateway %s — Unit-ID %s (Quelle: Property „DeviceID\" am Gateway).",
-            "📖  Documentation & help": "📖  Dokumentation & Hilfe"
+            "📖  Documentation & help": "📖  Dokumentation & Hilfe",
+            "MeterHubBridge": "NRG-Stack MeterHub Brücke (ModBus-Gateway)"
         }
     }
 }

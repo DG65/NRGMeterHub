@@ -2500,6 +2500,8 @@ class MHUB_TasmotaClient
 
     /** Web-Passwort des Geräts (leer = keines). Tasmota kennt nur den Benutzer „admin“. Taucht in keinem Fehlertext auf. */
     private $password;
+    /** true = der letzte Abruf kam gar nicht an (Netzwerkfehler), im Unterschied zu einer Fehlerantwort des Geräts. */
+    public $unreachable = false;
 
     public function __construct(string $host, int $port = 80, float $timeout = 4.0, string $password = '')
     {
@@ -2542,6 +2544,7 @@ class MHUB_TasmotaClient
         $body = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_error($ch);
+        $this->unreachable = $err !== '';
         if ($err !== '') {
             $this->lastError = MHUB_Text::t('Network error: %s', $err);
             return null;
@@ -3863,6 +3866,8 @@ class MeterHub extends IPSModule
         $this->RegisterAttributeString('InvertLayout', '');
         // '' = noch nicht entschieden, '1' = Bestandsinstanz mit schreibendem Zählertyp (schreibt bei 'auto' weiter), '0' = neu / nicht schreibend
         $this->RegisterAttributeString('WriteLegacy', '');
+        // Nicht erreichbar (0.42.7): {"host":…,"since":…} ab dem dritten Fehlversuch in Folge, sonst ''
+        $this->RegisterAttributeString('Unreachable', '');
         $this->RegisterPropertyInteger('DirectionRepairDays', 60);
         $this->RegisterAttributeString('DirectionDiag', '');
         // Wartende Neuberechnungen der Verdichtung (0.27.7), siehe ReAggregate().
@@ -4149,11 +4154,14 @@ class MeterHub extends IPSModule
         }
         $driver = $this->GetDriver();
         $ok     = false;
+        $noAnswer = false;
         // Stolperstein 31: Lesen und Sollwert-Schreiben laufen unter derselben Sperre je Instanz (Modbus-Zähler);
         // bekommt der Lesezyklus die Sperre nicht, fällt er aus — ohne Fehlermeldung.
-        $ran = $this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use ($driver, &$ok) {
+        $ran = $this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use ($driver, &$ok, &$noAnswer) {
             $mb = $this->GetTransport();
             $ok = $driver->readFast($mb, $this);
+            // Vor dem Sollwert-Schreiben festhalten, sonst überschreibt dessen Ergebnis den Grund.
+            $noAnswer = !$ok && $this->NoAnswer($mb);
             // Schreibzyklus direkt im Anschluss an den Lesezyklus — kein
             // eigener Timer nötig. Läuft bei JEDEM Takt, auch ohne geänderten
             // Zielwert (siehe Klassenkommentar MHUB_BlueLogRpcDriver: das
@@ -4177,7 +4185,77 @@ class MeterHub extends IPSModule
             return;
         }
         $this->SetStatus($ok ? 102 : 201);
-        $this->UpdateMirrors();
+        $this->NoteReachability($noAnswer);
+        // Sammel-Variablen nur nach erfolgreichem Lesen: sonst bekämen stehengebliebene Werte einen frischen Zeitstempel.
+        $this->SetBuffer('LastReadOk', $ok ? '1' : '0');
+        if ($ok) {
+            $this->UpdateMirrors();
+        }
+    }
+
+    /** Nur Geräte, die direkt über ihre IP-Adresse angesprochen werden (Modbus TCP direkt, HTTP) — nicht Cloud, MQTT oder Gateway. */
+    private function UsesIpAddress(): bool
+    {
+        return !$this->IsCloudMeter() && !$this->IsMqttMeter() && ($this->IsHttpMeter() || $this->ReadPropertyString('ConnectionMode') !== 'gateway');
+    }
+
+    /** Kam vom Gerät gar keine Antwort? Eine Modbus-Ausnahme oder HTTP-Fehlerseite ist eine Antwort und zählt nicht. */
+    private function NoAnswer($mb): bool
+    {
+        if (is_object($mb) && property_exists($mb, 'unreachable')) {
+            return (bool)$mb->unreachable;
+        }
+        return is_object($mb) && property_exists($mb, 'lastError') && in_array($mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);
+    }
+
+    /** Ab wie vielen Lesezyklen ohne Antwort in Folge gemeldet wird (ein einzelner Aussetzer ist noch kein Adresswechsel). */
+    const UNREACHABLE_AFTER = 3;
+
+    /** Nach jedem Lesezyklus: Ausfall erst ab dem dritten Mal melden (einmal ins Protokoll), Wiederkehr ebenfalls einmal. */
+    private function NoteReachability(bool $noAnswer): void
+    {
+        $known = $this->UnreachableState();
+        if (!$noAnswer || !$this->UsesIpAddress()) {
+            $this->SetBuffer('NoAnswerCount', '0');
+            $this->SetBuffer('NoAnswerSince', '');
+            if ($this->ReadAttributeString('Unreachable') !== '') {
+                if ($known !== null) {
+                    $this->LogMessage(MHUB_Text::t('The device at %s answers again (it did not since %s).', $known['host'], date('d.m.Y H:i', $known['since'])), KL_NOTIFY);
+                }
+                $this->WriteAttributeString('Unreachable', '');
+            }
+            return;
+        }
+        if ($known !== null) {
+            return;
+        }
+        $count = (int)$this->GetBuffer('NoAnswerCount') + 1;
+        $this->SetBuffer('NoAnswerCount', (string)$count);
+        if ((int)$this->GetBuffer('NoAnswerSince') === 0) {
+            $this->SetBuffer('NoAnswerSince', (string)time());
+        }
+        if ($count < self::UNREACHABLE_AFTER) {
+            return;
+        }
+        $host  = trim($this->ReadPropertyString('Host'));
+        $since = (int)$this->GetBuffer('NoAnswerSince');
+        $this->WriteAttributeString('Unreachable', (string)json_encode(['host' => $host, 'since' => $since]));
+        $this->LogMessage($this->UnreachableText($host, $since), KL_WARNING);
+    }
+
+    /** Gemerkter Ausfall, nur solange er zur eingestellten Adresse gehört (nach einem Adresswechsel zählt neu). */
+    private function UnreachableState(): ?array
+    {
+        $d = json_decode((string)$this->ReadAttributeString('Unreachable'), true);
+        if (!is_array($d) || !isset($d['host'], $d['since']) || $d['host'] !== trim($this->ReadPropertyString('Host'))) {
+            return null;
+        }
+        return ['host' => (string)$d['host'], 'since' => (int)$d['since']];
+    }
+
+    private function UnreachableText(string $host, int $since): string
+    {
+        return MHUB_Text::t('⚠️ Device at %s not reachable (since %s). Has the address changed? A fixed address in the router is recommended.', $host, date('d.m.Y H:i', $since));
     }
 
     /** Hinweise der Transportklasse (Bibliotheksklasse ohne eigenes LogMessage) ins Protokoll dieser Instanz übernehmen. */
@@ -4385,7 +4463,9 @@ class MeterHub extends IPSModule
             $this->SendDebug('Lock', 'Slow read cycle skipped, the device is being written to', 0);
             return;
         }
-        $this->UpdateMirrors();
+        if ($this->GetBuffer('LastReadOk') !== '0') {
+            $this->UpdateMirrors();
+        }
         $this->MaybeAutoBackfillInexogy();
         // Richtungsprüfung (0.27.0): höchstens alle 30 min neu gerechnet,
         // ein neuer Befund landet einmal im Log — darf das Lesen nie stören.
@@ -5117,6 +5197,7 @@ The function is still set to "none" there — deliberately, because otherwise th
                     'name'    => 'Active',
                     'caption' => 'Communication active',
                 ],
+                $this->UnreachableLine(),
                 // Immer sichtbar (nicht im eingeklappten Doku-Panel versteckt):
                 // Wer eine Instanz von Hand anlegt statt über MeterHubDiscovery,
                 // sieht sonst ein Formular mit „Siemens SENTRON PAC2200" bereits
@@ -5708,6 +5789,14 @@ The function is still set to "none" there — deliberately, because otherwise th
     }
 
     /** Archiv (Archive Control): findet MeterHub eines, und was gilt sonst? */
+    /** Formularzeile, solange das Gerät unter der eingestellten Adresse nicht antwortet; sonst unsichtbar. */
+    private function UnreachableLine(): array
+    {
+        $state = ($this->ReadPropertyBoolean('Active') && $this->UsesIpAddress()) ? $this->UnreachableState() : null;
+        return ['type' => 'Label', 'name' => 'UnreachableLine', 'visible' => $state !== null,
+            'caption' => $state !== null ? $this->UnreachableText($state['host'], $state['since']) : ''];
+    }
+
     private function ArchiveStatusLine(): string
     {
         $acs = IPS_GetInstanceListByModuleID('{43192F0B-135B-4CE7-A0A7-1475603F3060}');

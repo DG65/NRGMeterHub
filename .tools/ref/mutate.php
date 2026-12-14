@@ -79,10 +79,14 @@ $ta = 'test-ref-applychanges.php';
 $am = function (string $name, string $find, string $replace) use (&$mutations, $ta) {
     $mutations[] = ['apply', $name, $ta, fn($s) => mutateMethod($s, 'ApplyChanges', '/' . preg_quote($find, '/') . '/', str_replace('$', '\$', $replace))];
 };
-$am('Rückfallwert: Bedingung „Default“ umgekehrt', "\$this->FailsafeMode() === 'default'", "\$this->FailsafeMode() !== 'default'");
-$am('Rückfallwert: Bereitschaft wird nicht geprüft', '$ready && $driver instanceof', '$driver instanceof');
-$am('Rückfallwert: ohne Sperre geschrieben', '$this->RunLocked(self::LOCK_WAIT_WRITE_MS, true, function () use ($driver) {', '(function ($w, $m, $fn) { $fn(); return true; })(0, true, function () use ($driver) {');
-$am('Rückfallwert: Schreiben entfällt', '$driver->writeFailsafe($mb, $this);', ';');
+// Der Rückfallweg liegt seit 0.42.5 in WriteFailsafeOnDeactivate() (mit Schreibschalter).
+$fm = function (string $name, string $find, string $replace) use (&$mutations, $ta) {
+    $mutations[] = ['apply', $name, $ta, fn($s) => mutateMethod($s, 'WriteFailsafeOnDeactivate', '/' . preg_quote($find, '/') . '/', str_replace('$', '\$', $replace))];
+};
+$fm('Rückfallwert: Bedingung „Default“ umgekehrt', "\$this->FailsafeMode() !== 'default'", "\$this->FailsafeMode() === 'default'");
+$am('Rückfallwert: Bereitschaft wird nicht geprüft', 'if ($ready) {', 'if (true) {');
+$fm('Rückfallwert: ohne Sperre geschrieben', '$this->RunLocked(self::LOCK_WAIT_WRITE_MS, true, function () use ($driver) {', '(function ($w, $m, $fn) { $fn(); return true; })(0, true, function () use ($driver) {');
+$fm('Rückfallwert: Schreiben entfällt', '$driver->writeFailsafe($mb, $this);', ';');
 $am('Deaktiviert: Status 104 wird nicht gesetzt', '$this->SetStatus(104);', '$this->SetStatus(102);');
 $am('Deaktiviert: Schnell-Timer bleibt an', "\$this->SetTimerInterval('FastTimer', 0);", ';');
 $am('Deaktiviert: Langsam-Timer bleibt an', "\$this->SetTimerInterval('SlowTimer', 0);", ';');
@@ -193,7 +197,7 @@ $pm = function (string $name, string $method, string $find, string $replace) use
 $pm('Phasenströme auch an Nicht-Netz-Zuordnungen', 'GetFunctions', "\$a['key'] === 'grid' && ", '');
 $pm('Phasenströme auch in der Je-Phase-Zuordnung', 'GetFunctions', "\$a['slot'] === 'total' && ", '');
 $pm('Phasenströme fehlen immer', 'GetFunctions', '$phaseCurrentIDs !== null ?', 'false ?');
-$pm('Vertragsversion bleibt 1.4', 'GetFunctions', "'contractVersion' => '1.5'", "'contractVersion' => '1.4'");
+$pm('Vertragsversion bleibt 1.4', 'GetFunctions', "'contractVersion' => '1.6'", "'contractVersion' => '1.4'");
 $pm('Gruppe „Strom je Phase“ wird nicht geprüft', 'PhaseCurrentIDs', " || !\$this->GroupActive('GroupCurrentPhase')", '');
 $pm('Einphasige Zähler werden nicht ausgeschlossen', 'PhaseCurrentIDs', '$this->IsSinglePhaseMeter() || ', '');
 $pm('Phasenreihenfolge L2 vor L1', 'PhaseCurrentIDs', "['i_l1', 'i_l2', 'i_l3']", "['i_l2', 'i_l1', 'i_l3']");

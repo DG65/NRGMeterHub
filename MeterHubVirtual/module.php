@@ -1915,6 +1915,63 @@ The previous table is backed up. From now on: add, remove and reorder members in
         return $errors;
     }
 
+    /**
+     * Einmal je neu ausgefallener Quelle ins Protokoll, ebenso bei ihrer Wiederkehr (0.42.7). Die Warnung im Formular sieht nur,
+     * wer die Maske öffnet — ohne diese Meldung rechnete der virtuelle Zähler still mit alten Werten weiter.
+     */
+    private function NoteFailedSources(array $nodes): void
+    {
+        $failed = [];
+        foreach ($nodes as $n) {
+            $source = $this->FailedSourceOf($n);
+            if ($source !== null) {
+                $failed[$source[0]] = $source[1];
+            }
+        }
+        $known = json_decode((string)$this->GetBuffer('FailedSources'), true);
+        $known = is_array($known) ? $known : [];
+        foreach ($failed as $iid => $status) {
+            if (!isset($known[$iid])) {
+                $this->LogMessage(MHUBV_Text::t('The source "%s" reports an error (status %d, e.g. device not reachable): this virtual meter keeps calculating with its last values.', IPS_GetName($iid), $status), KL_WARNING);
+            }
+        }
+        foreach (array_keys($known) as $iid) {
+            if (!isset($failed[$iid]) && IPS_InstanceExists((int)$iid)) {
+                $this->LogMessage(MHUBV_Text::t('The source "%s" no longer reports an error.', IPS_GetName((int)$iid)), KL_NOTIFY);
+            }
+        }
+        if ($failed !== $known) {
+            $this->SetBuffer('FailedSources', (string)json_encode($failed));
+        }
+    }
+
+    /** [Instanz-ID, Status] der ersten Quell-Instanz eines Mitglieds mit Fehlerstatus (≥ 200), sonst null. */
+    private function FailedSourceOf(array $n): ?array
+    {
+        foreach (['power', 'imp', 'exp'] as $f) {
+            $id = (int)($n[$f] ?? 0);
+            if ($id <= 0 || !IPS_VariableExists($id)) {
+                continue;
+            }
+            // von der Variable aufwärts bis zur ersten Instanz (Kategorien dazwischen überspringen)
+            for ($depth = 0; $depth < 10; $depth++) {
+                $id = (int)IPS_GetParent($id);
+                if ($id <= 0 || $id === $this->InstanceID) {
+                    break;
+                }
+                $o = IPS_GetObject($id);
+                if (is_array($o) && ($o['ObjectType'] ?? -1) === 1) {
+                    $status = (int)(IPS_GetInstance($id)['InstanceStatus'] ?? 0);
+                    if ($status >= 200) {
+                        return [$id, $status];
+                    }
+                    break;
+                }
+            }
+        }
+        return null;
+    }
+
     /** „Zeile 3" (Tabelle) bzw. „Mitglied „Wallbox"" (Objektbaum) für Meldungen. */
     private function RowLabel(int $i, array $n): string
     {
@@ -1957,6 +2014,14 @@ The previous table is backed up. From now on: add, remove and reorder members in
                 $warnings[] = $sure
                     ? MHUBV_Text::t('%s and %s are the same device (%s) — it would be counted twice in the total; until you decide, only %s counts (the connection with current readings, otherwise the first). Please set in the module of the redundant connection (e.g. ChargerHub or OCPPHub) that it is a duplicate: then it no longer counts anywhere, including the dashboard.', $la, $lb, $d['why'], $counted)
                     : MHUBV_Text::t('%s and %s are probably the same device (%s) — it would be counted twice in the total; until you decide, only %s counts (the connection with current readings, otherwise the first). Please set in the module of the redundant connection (e.g. ChargerHub or OCPPHub) that it is a duplicate: then it no longer counts anywhere, including the dashboard.', $la, $lb, $d['why'], $counted);
+            }
+        }
+        // Mitglieder, deren Quell-Instanz einen Fehlerstatus hat (z. B. Gerät nicht erreichbar): die Summe läuft mit den
+        // stehengebliebenen Werten weiter (Zählerstände sollen nicht stocken), das muss aber sichtbar sein (0.42.7).
+        foreach ($nodes as $i => $n) {
+            $source = $this->FailedSourceOf($n);
+            if ($source !== null) {
+                $warnings[] = MHUBV_Text::t('%s: the source "%s" reports an error (status %d, e.g. device not reachable) — its last values are still counted.', $this->RowLabel($i, $n), IPS_GetName($source[0]), $source[1]);
             }
         }
         // Baum-Modus: tote und leere Mitglieder zuerst — genau diese
@@ -2774,6 +2839,7 @@ The previous table is backed up. From now on: add, remove and reorder members in
             $this->ApplyChanges();
             return MHUBV_Text::t('✅ Members applied again from the object tree and calculated (%s).', date('H:i:s'));
         }
+        $this->NoteFailedSources($nodes);
         $this->ProcessReAggQueue();
         $this->AdvanceCalculatedEnergy($nodes);
 

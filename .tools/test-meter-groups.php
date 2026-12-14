@@ -252,18 +252,29 @@ $visOf = function (string $meter) use ($find8, $id8, $hub8) {
     $GLOBALS['PROP'][$id8]['Meter'] = $meter;
     $els = json_decode($hub8->GetConfigurationForm(), true)['elements'] ?? [];
     $o = [];
-    foreach (['SetpointWrite', 'SetpointMode', 'TargetSetpoint', 'BtnWriteNow', 'WriteWarningPanel', 'WriteWarningGridop', 'RpcValidTimeMin'] as $n) {
+    foreach (['SetpointWrite', 'SetpointWriteStatus', 'SetpointMode', 'TargetSetpoint', 'FailsafeMode', 'FailsafeDefaultPercent', 'BtnWriteNow', 'WriteWarningPanel', 'WriteWarningGridop', 'RpcValidTimeMin'] as $n) {
         $e = $find8($els, $n); $o[$n] = $e === null ? null : ($e['visible'] ?? true);
     }
     return $o;
 };
 $vRpc = $visOf('bluelog_rpc');
-check('8f: gespeicherte RPC-Instanz: Sollwert-Felder beim Öffnen sichtbar', $vRpc['SetpointWrite'] === true && $vRpc['SetpointMode'] === true && $vRpc['TargetSetpoint'] === true && $vRpc['BtnWriteNow'] === true && $vRpc['WriteWarningPanel'] === true, json_encode($vRpc));
+check('8f: gespeicherte RPC-Instanz: Sollwert-Felder beim Öffnen sichtbar', $vRpc['SetpointWrite'] === true && $vRpc['SetpointMode'] === true && $vRpc['TargetSetpoint'] === true && $vRpc['BtnWriteNow'] === true && $vRpc['WriteWarningPanel'] === true && $vRpc['SetpointWriteStatus'] === true && $vRpc['FailsafeMode'] === true && $vRpc['FailsafeDefaultPercent'] === true, json_encode($vRpc));
 check('8g: ... Gültigkeitszeit nur bei RPC, Netzbetreiber-Hinweis nicht', $vRpc['RpcValidTimeMin'] === true && $vRpc['WriteWarningGridop'] === false, json_encode($vRpc));
 $vPc = $visOf('bluelog_powercontrol');
 check('8h: Power Control: Netzbetreiber-Hinweis sichtbar, keine Gültigkeitszeit', $vPc['WriteWarningGridop'] === true && $vPc['RpcValidTimeMin'] === false && $vPc['SetpointWrite'] === true, json_encode($vPc));
 $vOther = $visOf('siemens_pac2200');
 check('8i: anderer Zählertyp: alle Sollwert-Felder versteckt', !in_array(true, array_values($vOther), true), json_encode($vOther));
+
+// 9) Formular enthält die Zeile „Gerät nicht erreichbar“ (0.42.7), unsichtbar solange nichts gemerkt ist, sichtbar danach
+echo "\n9) Formular: Zeile „nicht erreichbar“\n";
+$id9 = 900; $GLOBALS['PROP'][$id9] = ['Meter' => 'siemens_pac2200', 'Host' => '192.0.2.5', 'Active' => true, 'ConnectionMode' => 'direct'];
+$hub9 = new MeterHub($id9); $hub9->Create();
+$line9 = $find8(json_decode($hub9->GetConfigurationForm(), true)['elements'] ?? [], 'UnreachableLine');
+check('9a: Zeile im Formular, zunächst unsichtbar', $line9 !== null && $line9['visible'] === false, json_encode($line9));
+$hub9->WriteAttributeString('Unreachable', json_encode(['host' => '192.0.2.5', 'since' => time()]));
+$GLOBALS['PROP'][$id9]['Active'] = true;
+$line9 = $find8(json_decode($hub9->GetConfigurationForm(), true)['elements'] ?? [], 'UnreachableLine');
+check('9b: mit gemerktem Ausfall sichtbar, nennt den Host', $line9 !== null && $line9['visible'] === true && str_contains($line9['caption'], '192.0.2.5'), json_encode($line9));
 
 echo "\n" . ($fails === 0 ? "ALLE PRÜFUNGEN BESTANDEN\n" : "$fails PRÜFUNG(EN) FEHLGESCHLAGEN\n");
 exit($fails === 0 ? 0 : 1);

@@ -101,7 +101,7 @@ if (in_array('--mutations', $argv ?? [], true)) {
         'Fehlerzähler zählt nicht' => ["SetValueInteger(\$count, (int)GetValueInteger(\$count) + 1);", ";"],
         'Fehlerzeit wird nicht gesetzt' => ["\$this->SetVarInt('ctl_write_fail_time', time());", ";"],
         'Protokolleintrag nicht gedrosselt' => ["if (time() - (int)\$this->GetBuffer('WriteFailLogTs') >= 60) {", "if (true) {"],
-        'ReadFast ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (\$driver, &\$ok) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (\$driver, &\$ok) {"],
+        'ReadFast ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (\$driver, &\$ok, &\$noAnswer) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (\$driver, &\$ok, &\$noAnswer) {"],
         'ReadSlow ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (\$driver) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (\$driver) {"],
         'TestConnection ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (&\$mb, &\$ok) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (&\$mb, &\$ok) {"],
         'SetBlueLogTarget ohne Sperre' => ["\$this->RunLocked(self::LOCK_WAIT_WRITE_MS, true, function () use (\$driver, &\$ok) {", "(function (\$w, \$m, \$fn) { \$fn(); return true; })(0, true, function () use (\$driver, &\$ok) {"],
@@ -123,12 +123,22 @@ if (in_array('--mutations', $argv ?? [], true)) {
         'RPC: PV-Zuordnung auch für andere Zählertypen' => ["&& \$this->ReadPropertyString('Meter') === 'bluelog_rpc' && \$this->FindVarByIdent('power_inverters'))", "&& \$this->FindVarByIdent('power_inverters'))"],
         'RPC: PV-Zuordnung auch ohne die Variable' => ["&& \$this->ReadPropertyString('Meter') === 'bluelog_rpc' && \$this->FindVarByIdent('power_inverters'))", "&& \$this->ReadPropertyString('Meter') === 'bluelog_rpc')"],
         'RPC: jede Funktion nimmt die Wechselrichter-Summe' => ["\$totalPower = (\$this->ReadPropertyString('FuncTotal') === 'pv' && ", "\$totalPower = (true && "],
+        'Ausfall: schon beim ersten Mal melden' => ["const UNREACHABLE_AFTER = 3;", "const UNREACHABLE_AFTER = 1;"],
+        'Ausfall: nie melden' => ["\$this->LogMessage(\$this->UnreachableText(\$host, \$since), KL_WARNING);", ";"],
+        'Ausfall: Wiederkehr nicht gemeldet' => ["\$this->LogMessage(MHUB_Text::t('The device at %s answers again (it did not since %s).', \$known['host'], date('d.m.Y H:i', \$known['since'])), KL_NOTIFY);", ";"],
+        'Ausfall: jede Antwortlosigkeit auch bei Cloud' => ["if (!\$noAnswer || !\$this->UsesIpAddress()) {", "if (!\$noAnswer) {"],
+        'Ausfall: Ausnahme zählt mit' => ["in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);\n    }\n\n    /** Ab wie vielen", "true;\n    }\n\n    /** Ab wie vielen"],
+        'Ausfall: Adresswechsel ignoriert' => ["|| \$d['host'] !== trim(\$this->ReadPropertyString('Host'))) {", ") {"],
+        'Ausfall: Zeile auch bei inaktiver Instanz' => ["(\$this->ReadPropertyBoolean('Active') && \$this->UsesIpAddress()) ?", "(\$this->UsesIpAddress()) ?"],
+        'Sammel-Variablen auch nach Fehlschlag' => ["if (\$ok) {\n            \$this->UpdateMirrors();\n        }", "\$this->UpdateMirrors();"],
+        'ReadSlow spiegelt trotz Ausfall' => ["if (\$this->GetBuffer('LastReadOk') !== '0') {", "if (true) {"],
+        'Tasmota: Netzwerkfehler nicht gekennzeichnet' => ["\$this->unreachable = \$err !== '';", "\$this->unreachable = false;"],
     ];
     $procs = [];
     $survived = 0;
     $i = 0;
     foreach ($mutations as $name => [$find, $replace]) {
-        if (substr_count($src, $find) !== 1) { echo "  ?? Mutation „$name“: Fundstelle " . substr_count($src, $find) . "x (muss genau 1x vorkommen)\n"; $survived++; continue; }
+        if (substr_count($src, $find) !== 1) { echo "  ?? Mutation „{$name}“: Fundstelle " . substr_count($src, $find) . "x (muss genau 1x vorkommen)\n"; $survived++; continue; }
         // module.php braucht ../libs (ausgelagerte Methodengruppen, ab 0.40.0): Mutation in einer Kopie der Ordnerstruktur
         $dir = sys_get_temp_dir() . '/mhub_mut_' . getmypid() . '_' . (++$i);
         @mkdir("$dir/MeterHub", 0777, true);
@@ -588,6 +598,61 @@ check('6g: RPC mit Funktion „PV-Erzeugung“: Leistung = Wechselrichter-Summe'
 check('6h: RPC mit Funktion „Netzanschluss“: weiter der Netzübergabepunkt', $powerIdent('bluelog_rpc', 'grid', true) === 'power_total');
 check('6i: RPC „PV-Erzeugung“, Variable noch nicht angelegt: Rückfall auf power_total', $powerIdent('bluelog_rpc', 'pv', false) === 'power_total');
 check('6j: anderer Zählertyp mit „PV-Erzeugung“ bleibt bei power_total', $powerIdent('bluelog_powercontrol', 'pv', true) === 'power_total' && $powerIdent('siemens_pac2200', 'pv', true) === 'power_total');
+
+
+// ---------------------------------------------------------------------------
+echo "\n7) Gerät nicht erreichbar (0.42.7): Meldung ab dem dritten Mal, Wiederkehr, Sammel-Variablen nur nach Erfolg\n";
+obj(400, 1, 'Zähler', 0);
+vari(401, 'Leistung', 400, 'power_total', VARIABLETYPE_FLOAT, 1234.0);
+vari(402, 'Netz — Leistung', 400, 'fn_grid_power', VARIABLETYPE_FLOAT, -1.0);
+$GLOBALS['PROP'][400] = ['Meter' => 'siemens_pac2200', 'Host' => '127.0.0.1', 'Port' => 1, 'UnitId' => 1, 'Active' => true, 'ConnectionMode' => 'direct', 'MeasureMode' => 'combined', 'FuncMirrors' => true, 'FuncTotal' => 'grid', 'FuncTotalLabel' => ''];
+$h7 = new MeterHub(400);
+$state = fn() => json_decode((string)$h7->ReadAttributeString('Unreachable'), true);
+resetWorld();
+$h7->ReadFast(); $h7->ReadFast();
+check('7a: zwei Fehlversuche: noch keine Meldung, aber sofort Status 201', $state() === null && $GLOBALS['LOG'] === [] && end($GLOBALS['STATUS']) === 201, json_encode([$GLOBALS['LOG'], $GLOBALS['STATUS']]));
+check('7b: fehlgeschlagenes Lesen schreibt die Sammel-Variable NICHT neu', (float)GetValue(402) === -1.0);
+$h7->ReadFast();
+check('7c: dritter Fehlversuch: gemerkt (Host + Zeitpunkt) und einmal ins Protokoll', is_array($state()) && $state()['host'] === '127.0.0.1' && $state()['since'] > 0 && count($GLOBALS['LOG']) === 1 && lastLogContains('127.0.0.1'), json_encode($GLOBALS['LOG']));
+$h7->ReadFast(); $h7->ReadFast();
+check('7d: danach keine weiteren Meldungen', count($GLOBALS['LOG']) === 1);
+$line = priv($h7, 'UnreachableLine');
+check('7e: Formularzeile sichtbar mit Host', $line['visible'] === true && strpos($line['caption'], '127.0.0.1') !== false, $line['caption']);
+$GLOBALS['PROP'][400]['Host'] = '127.0.0.2';
+check('7f: nach Adresswechsel zählt neu (alte Zeile weg)', priv($h7, 'UnreachableLine')['visible'] === false);
+$GLOBALS['PROP'][400]['Host'] = '127.0.0.1';
+$GLOBALS['PROP'][400]['Active'] = false;
+check('7g: inaktive Instanz zeigt keine Zeile', priv($h7, 'UnreachableLine')['visible'] === false);
+$GLOBALS['PROP'][400]['Active'] = true;
+$h7->ReadSlow();
+check('7h: ReadSlow schreibt nach einem Ausfall auch keine Sammel-Variable', (float)GetValue(402) === -1.0);
+$GLOBALS['PROP'][400]['Port'] = $srv[1];
+$h7->ReadFast();
+check('7i: Gerät antwortet wieder: Zustand gelöscht, einmal ins Protokoll', $state() === null && count($GLOBALS['LOG']) === 2 && lastLogContains('127.0.0.1') && end($GLOBALS['STATUS']) === 102, json_encode($GLOBALS['LOG']));
+check('7j: nach Erfolg werden die Sammel-Variablen wieder gefüllt', (float)GetValue(402) === (float)GetValue(401), GetValue(402) . ' / ' . GetValue(401));
+// Eine Modbus-Ausnahme ist eine Antwort, kein Ausfall
+resetWorld();
+$srvX = startServer('exception');
+$GLOBALS['PROP'][400]['Port'] = $srvX[1];
+for ($i = 0; $i < 4; $i++) { $h7->ReadFast(); }
+stopServer($srvX);
+check('7k: Modbus-Ausnahme zählt nicht als „nicht erreichbar“ (Status 201 bleibt)', $state() === null && $GLOBALS['LOG'] === [] && end($GLOBALS['STATUS']) === 201, json_encode($GLOBALS['LOG']));
+// Nur IP-Geräte: Cloud, MQTT und Gateway nicht
+foreach ([['inexogy', 'direct', '7l: Cloud-Zähler'], ['shelly_mqtt', 'direct', '7m: MQTT-Zähler'], ['siemens_pac2200', 'gateway', '7n: Gateway-Weg']] as [$meter, $mode, $label]) {
+    resetWorld();
+    $GLOBALS['PROP'][400]['Meter'] = $meter; $GLOBALS['PROP'][400]['ConnectionMode'] = $mode;
+    for ($i = 0; $i < 4; $i++) { priv($h7, 'NoteReachability', true); }
+    check("$label: keine IP-Meldung", $state() === null && $GLOBALS['LOG'] === []);
+}
+$GLOBALS['PROP'][400]['Meter'] = 'tasmota'; $GLOBALS['PROP'][400]['ConnectionMode'] = 'direct';
+check('7o: Tasmota: Netzwerkfehler zählt, Fehlerantwort nicht', priv($h7, 'NoAnswer', (object)['unreachable' => true]) === true && priv($h7, 'NoAnswer', (object)['unreachable' => false, 'lastError' => 'connect']) === false);
+check('7p: Modbus-Gründe: connect/timeout/eof/write zählen, Ausnahme und kaputter Rahmen nicht',
+    priv($h7, 'NoAnswer', (object)['lastError' => 'connect']) && priv($h7, 'NoAnswer', (object)['lastError' => 'timeout']) && priv($h7, 'NoAnswer', (object)['lastError' => 'eof']) && priv($h7, 'NoAnswer', (object)['lastError' => 'write'])
+    && !priv($h7, 'NoAnswer', (object)['lastError' => '']) && !priv($h7, 'NoAnswer', (object)['lastError' => 'frame']));
+$tc = new MHUB_TasmotaClient('127.0.0.1', 1, 1.0);
+$tc->getSensors();
+check('7q: Tasmota-Client: unerreichbarer Port setzt „unreachable“', $tc->unreachable === true, $tc->getLastError());
+$GLOBALS['PROP'][400]['Meter'] = 'siemens_pac2200'; $GLOBALS['PROP'][400]['ConnectionMode'] = 'direct';
 
 stopServer($srv);
 

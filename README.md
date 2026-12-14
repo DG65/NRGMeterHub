@@ -311,6 +311,10 @@ Die Zuordnung bewirkt dreierlei:
 Für getrennte Energiezähler je Phase zusätzlich im Panel „Datenpunkte" die Gruppe
 **„Energie je Phase"** aktivieren (beim Shelly Pro 3EM verfügbar).
 
+## Gerät nicht erreichbar (ab 0.42.7)
+
+Antwortet ein per IP angesprochener Zähler (Modbus TCP direkt oder HTTP) nicht, steht die Instanz sofort auf Fehlerstatus 201, und es werden keine Werte neu geschrieben. Ab dem dritten Lesezyklus ohne Antwort in Folge steht zusätzlich eine Zeile im Formular („Gerät unter … nicht erreichbar (seit …)“) und eine Meldung im Protokoll; antwortet das Gerät wieder, kommt eine zweite Meldung. Häufigste Ursache: Der Router hat dem Gerät eine neue Adresse gegeben — eine feste Adresse im Router vermeidet das. Der virtuelle Zähler rechnet mit den letzten Werten weiter, nennt in seiner Prüfung, welches Mitglied einen Fehler meldet, und schreibt es einmal ins Protokoll.
+
 ## Vorzeichen-Konvention
 
 Modulweit gilt: **+ = Bezug** aus dem Netz, **− = Einspeisung**. PAC2200 und UMG604 melden

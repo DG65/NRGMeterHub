@@ -411,13 +411,14 @@ $fs = [];
 foreach (['bluelog_rpc', 'bluelog_powercontrol', 'siemens_pac2200'] as $meter) {
     foreach (['default' => 'default', 'hold' => 'hold'] as $mode => $m) {
         foreach (['deaktiviert' => false, 'aktiv' => true] as $actName => $active) {
-            $props = ['Meter' => $meter, 'FailsafeMode' => $m, 'FailsafeDefaultPercent' => 40.0, 'Active' => $active] + $base;
+            // Seit 0.42.5 schreiben neue Instanzen nur mit „Schreiben“ (die Instanzen hier sind neu): sonst bliebe der Rückfallweg ungeprüft.
+            $props = ['Meter' => $meter, 'FailsafeMode' => $m, 'FailsafeDefaultPercent' => 40.0, 'Active' => $active, 'SetpointWrite' => 'on'] + $base;
             $fs["{$meter}_{$mode}_$actName"] = applyAndRecord(newHub($props));
         }
-        $fs["{$meter}_{$mode}_deaktiviert_ohne_host"] = applyAndRecord(newHub(['Meter' => $meter, 'FailsafeMode' => $m, 'FailsafeDefaultPercent' => 40.0, 'Active' => false, 'Host' => ''] + $base));
+        $fs["{$meter}_{$mode}_deaktiviert_ohne_host"] = applyAndRecord(newHub(['Meter' => $meter, 'FailsafeMode' => $m, 'FailsafeDefaultPercent' => 40.0, 'Active' => false, 'Host' => '', 'SetpointWrite' => 'on'] + $base));
     }
 }
-$fs['bluelog_rpc_default_100_Prozent'] = applyAndRecord(newHub(['Meter' => 'bluelog_rpc', 'FailsafeMode' => 'default', 'FailsafeDefaultPercent' => 100.0, 'Active' => false] + $base));
+$fs['bluelog_rpc_default_100_Prozent'] = applyAndRecord(newHub(['Meter' => 'bluelog_rpc', 'FailsafeMode' => 'default', 'FailsafeDefaultPercent' => 100.0, 'Active' => false, 'SetpointWrite' => 'on'] + $base));
 $result['rueckfallwert'] = $fs;
 
 // 4) PowerInvert über ApplyChanges: erster Lauf übernimmt nur, Umschalten tauscht Energie-Idents (SyncInvertLayout)

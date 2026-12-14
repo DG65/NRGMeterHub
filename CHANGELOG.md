@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.7 (2026-12-14)
+
+- **Neu: Ein nicht erreichbarer Zähler wird sichtbar.** Antwortet ein per IP angesprochener Zähler (Modbus TCP direkt oder HTTP) drei Lesezyklen in Folge nicht, steht im Formular „Gerät unter <Adresse> nicht erreichbar (seit <Zeit>). Hat sich die Adresse geändert? Feste Adresse im Router empfohlen.“, und dieselbe Meldung steht einmal im Protokoll. Antwortet er wieder, folgt eine zweite Meldung und die Zeile verschwindet. Der Fehlerstatus 201 erscheint wie bisher schon beim ersten Mal. Eine Modbus-Ausnahme (das Gerät antwortet, lehnt aber ein Register ab) zählt nicht als „nicht erreichbar“. Anlass: Ein Router hatte Geräten neue Adressen gegeben, und die Werte blieben tagelang unbemerkt stehen.
+- **Fix: Sammel-Variablen sehen nach einem Ausfall nicht mehr frisch aus.** Die optionalen Sammel-Variablen wurden auch nach einem fehlgeschlagenen Lesen neu geschrieben und bekamen so einen neuen Zeitstempel mit altem Wert. Jetzt nur noch nach erfolgreichem Lesen.
+- **Neu (virtueller Zähler): Warnung bei fehlerhafter Quelle.** Meldet die Instanz hinter einem Mitglied einen Fehlerstatus, nennt die Prüfung im Formular Mitglied, Quelle und Status, und im Protokoll steht es einmal beim Ausfall und einmal bei der Wiederkehr. Die Summe läuft mit den letzten Werten weiter, damit die Zählerstände nicht stocken.
+- **Lesbare Namen in der Spalte „Typ“** des Objektbaums, z. B. „NRG-Stack MeterHub Virtueller Zähler“ statt „MeterHubVirtual“. Die Modulnamen selbst bleiben unverändert.
+- **Prüfung:** `test-iolock.php` Abschnitt 7 (Schwelle, Wiederkehr, Adresswechsel, Ausnahme, Cloud/MQTT/Gateway, Sammel-Variablen, Tasmota) mit zehn Mutationsproben, `test-virtual.php` 69, `test-meter-groups.php` 9, `test-i18n.php` prüft die Modulnamen.
+
 ## 0.42.6 (2026-11-24)
 
 - **Fix: blue'Log RPC liefert jetzt auch die PV-Erzeugung.** Der RPC-Treiber las bisher nur Register 2 („Aktuelle Wirkleistung“, PPC_P_AC), das ist die Leistung am **Netzübergabepunkt** (Netzanalyse), und nannte sie „Einspeiseleistung“. Die **Summe der Wechselrichter-Wirkleistung** (Register 0, PPC_P_AC_INV, die Erzeugung) las er nicht, obwohl sein Lesefenster sie schon enthielt. Ein als „PV-Erzeugung“ zugeordneter RPC-Zähler zeigte deshalb den Netzübergabepunkt (auf Geschäft etwa 0,1 kW statt 32 kW). Jetzt gibt es die Variable **„Wechselrichter-Wirkleistung (Summe)“** (`power_inverters`, in W, positiv = Erzeugung). Eine RPC-Instanz mit der Funktion „PV-Erzeugung“ nimmt in der Funktionszuordnung (`MHUB_GetFunctions`) diese Variable; alle anderen Funktionen und alle anderen Zählertypen bleiben unverändert beim Netzübergabepunkt (`power_total`, Vorzeichen wie bisher + = Bezug). Die Variable erscheint nach dem Update beim ersten Übernehmen oder Neuladen der Instanz.
