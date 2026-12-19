@@ -64,6 +64,7 @@ class IPSModule
     public function __construct($id) { $this->InstanceID = $id; }
     public function LogMessage($m, $type) { $GLOBALS['LOG'][] = $m; }
     public function SendDebug($sender, $msg, $format) {}
+    public function UpdateFormField($f, $p, $v) {}
     public function ReadPropertyString($n)  { return (string)($GLOBALS['PROP'][$this->InstanceID][$n] ?? ''); }
     public function ReadPropertyInteger($n) { return (int)($GLOBALS['PROP'][$this->InstanceID][$n] ?? 0); }
     public function ReadPropertyBoolean($n) { return (bool)($GLOBALS['PROP'][$this->InstanceID][$n] ?? false); }
@@ -94,7 +95,7 @@ if (in_array('--mutations', $argv ?? [], true)) {
         'verschachtelter Aufruf scheitert' => ["\$this->mhubLockDepth++;\n            return true;", "return false;"],
         'Cloud-/HTTP-/MQTT-Zähler nehmen die Sperre' => ["    private function UsesModbus(): bool\n    {", "    private function UsesModbus(): bool\n    {\n        return true;"],
         'kein Wiederholversuch' => ["if (!\$ok && \$this->WriteRetryable(\$mb)) {", "if (false) {"],
-        'Wiederholversuch auch nach Modbus-Exception' => ["return in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);", "return true;"],
+        'Wiederholversuch auch nach Modbus-Exception' => ["\n        return in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);", "\n        return true;"],
         'errno fehlt' => ["\$this->lastErrno = (int)\$errno;", "\$this->lastErrno = 0;"],
         'errstr fehlt' => ["\$this->lastErrstr = (string)\$errstr;", "\$this->lastErrstr = '';"],
         'ok_time wird nicht gesetzt' => ["\$this->SetVarInt('ctl_write_ok_time', time());", ";"],
@@ -127,12 +128,15 @@ if (in_array('--mutations', $argv ?? [], true)) {
         'Ausfall: nie melden' => ["\$this->LogMessage(\$this->UnreachableText(\$host, \$since), KL_WARNING);", ";"],
         'Ausfall: Wiederkehr nicht gemeldet' => ["\$this->LogMessage(MHUB_Text::t('The device at %s answers again (it did not since %s).', \$known['host'], date('d.m.Y H:i', \$known['since'])), KL_NOTIFY);", ";"],
         'Ausfall: jede Antwortlosigkeit auch bei Cloud' => ["if (!\$noAnswer || !\$this->UsesIpAddress()) {", "if (!\$noAnswer) {"],
-        'Ausfall: Ausnahme zählt mit' => ["in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);\n    }\n\n    /** Ab wie vielen", "true;\n    }\n\n    /** Ab wie vielen"],
+        'Ausfall: Ausnahme zählt mit' => ["\n            return in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);", "\n            return true;"],
         'Ausfall: Adresswechsel ignoriert' => ["|| \$d['host'] !== trim(\$this->ReadPropertyString('Host'))) {", ") {"],
         'Ausfall: Zeile auch bei inaktiver Instanz' => ["(\$this->ReadPropertyBoolean('Active') && \$this->UsesIpAddress()) ?", "(\$this->UsesIpAddress()) ?"],
         'Sammel-Variablen auch nach Fehlschlag' => ["if (\$ok) {\n            \$this->UpdateMirrors();\n        }", "\$this->UpdateMirrors();"],
         'ReadSlow spiegelt trotz Ausfall' => ["if (\$this->GetBuffer('LastReadOk') !== '0') {", "if (true) {"],
         'Tasmota: Netzwerkfehler nicht gekennzeichnet' => ["\$this->unreachable = \$err !== '';", "\$this->unreachable = false;"],
+        'Ausfall: Prüfung liest Eigenschaften fremder Clients' => ["        if (\$mb instanceof MHUB_TasmotaClient) {\n            return (bool)\$mb->unreachable;\n        }\n        if (\$mb instanceof MHUB_ModbusTcpClient) {\n            return in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);\n        }\n        return false;", "        if (is_object(\$mb) && property_exists(\$mb, 'unreachable')) { return (bool)\$mb->unreachable; }\n        return is_object(\$mb) && property_exists(\$mb, 'lastError') && in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);"],
+        // Nicht mehr als Mutation: den Aufruf von UsesIpAddress() in ReadFast() zu entfernen ändert nichts, denn NoAnswer() antwortet bei Clients von
+        // Cloud, MQTT und Gateway ohnehin false und NoteReachability() prüft UsesIpAddress() noch einmal (gleichwertige Mutante, 0.42.8).
     ];
     $procs = [];
     $survived = 0;
@@ -645,14 +649,48 @@ foreach ([['inexogy', 'direct', '7l: Cloud-Zähler'], ['shelly_mqtt', 'direct', 
     check("$label: keine IP-Meldung", $state() === null && $GLOBALS['LOG'] === []);
 }
 $GLOBALS['PROP'][400]['Meter'] = 'tasmota'; $GLOBALS['PROP'][400]['ConnectionMode'] = 'direct';
-check('7o: Tasmota: Netzwerkfehler zählt, Fehlerantwort nicht', priv($h7, 'NoAnswer', (object)['unreachable' => true]) === true && priv($h7, 'NoAnswer', (object)['unreachable' => false, 'lastError' => 'connect']) === false);
+$tcA = new MHUB_TasmotaClient('127.0.0.1', 1, 1.0); $tcB = new MHUB_TasmotaClient('127.0.0.1', 1, 1.0);
+$tcA->unreachable = true; $tcB->unreachable = false;
+check('7o: Tasmota: Netzwerkfehler zählt, Fehlerantwort nicht', priv($h7, 'NoAnswer', $tcA) === true && priv($h7, 'NoAnswer', $tcB) === false);
+$mbWith = function (string $err) { $c = new MHUB_ModbusTcpClient('127.0.0.1', 1, 1); $c->lastError = $err; return $c; };
 check('7p: Modbus-Gründe: connect/timeout/eof/write zählen, Ausnahme und kaputter Rahmen nicht',
-    priv($h7, 'NoAnswer', (object)['lastError' => 'connect']) && priv($h7, 'NoAnswer', (object)['lastError' => 'timeout']) && priv($h7, 'NoAnswer', (object)['lastError' => 'eof']) && priv($h7, 'NoAnswer', (object)['lastError' => 'write'])
-    && !priv($h7, 'NoAnswer', (object)['lastError' => '']) && !priv($h7, 'NoAnswer', (object)['lastError' => 'frame']));
+    priv($h7, 'NoAnswer', $mbWith('connect')) && priv($h7, 'NoAnswer', $mbWith('timeout')) && priv($h7, 'NoAnswer', $mbWith('eof')) && priv($h7, 'NoAnswer', $mbWith('write'))
+    && !priv($h7, 'NoAnswer', $mbWith('')) && !priv($h7, 'NoAnswer', $mbWith('frame')));
+try {
+    $r7p2 = priv($h7, 'NoAnswer', new MHUB_InexogyClient()) === false && priv($h7, 'NoAnswer', new MHUB_ShellyMqttClient(0, 'x', 0)) === false && priv($h7, 'NoAnswer', new stdClass()) === false && priv($h7, 'NoAnswer', null) === false;
+    $e7p2 = '';
+} catch (\Throwable $e) { $r7p2 = false; $e7p2 = $e->getMessage(); }
+check('7p2: Clients ohne öffentliche Fehlerursache (Cloud, MQTT, Gateway) und Fremdobjekte: nie „keine Antwort“, kein Fehler', $r7p2, $e7p2);
 $tc = new MHUB_TasmotaClient('127.0.0.1', 1, 1.0);
 $tc->getSensors();
 check('7q: Tasmota-Client: unerreichbarer Port setzt „unreachable“', $tc->unreachable === true, $tc->getLastError());
 $GLOBALS['PROP'][400]['Meter'] = 'siemens_pac2200'; $GLOBALS['PROP'][400]['ConnectionMode'] = 'direct';
+
+
+// ---------------------------------------------------------------------------
+echo "\n8) Jeder Zählertyp übersteht ein fehlgeschlagenes Lesen im echten Lesezyklus (0.42.8)\n";
+// 0.42.7 stürzte bei Inexogy und Shelly (MQTT) bei JEDEM fehlgeschlagenen Lesen mit „Cannot access private property …::$lastError“
+// ab (Forum, hbraun, 19.12.2026): die Prüfung „keine Antwort?“ las eine private Eigenschaft der Cloud-/MQTT-Clients, und die
+// Prüfungen riefen sie nur mit Modbus-Zählern auf. Hier läuft ReadFast() für ALLE Zählertypen durch, und es darf nichts werfen.
+$allDrivers = array_keys((new ReflectionClassConstant('MeterHub', 'DRIVERS'))->getValue());
+// Der Inexogy-Client spricht https://api.inexogy.com an: ein toter Proxy macht daraus einen sofortigen Netzwerkfehler, ohne dass etwas das Haus verlässt.
+putenv('https_proxy=http://127.0.0.1:1'); putenv('HTTPS_PROXY=http://127.0.0.1:1');
+$idm = 800;
+foreach ($allDrivers as $mt) {
+    $idm++;
+    obj($idm, 1, "Z $mt", 0);
+    $GLOBALS['PROP'][$idm] = ['Meter' => $mt, 'Host' => '127.0.0.1', 'Port' => 1, 'UnitId' => 1, 'Active' => true, 'ConnectionMode' => 'direct',
+        'InexogyMeterID' => 'x', 'MqttBridgeID' => 0, 'MqttTopic' => 'shellyX', 'HttpPort' => 1, 'SetpointWrite' => 'off'];
+    $hm = new MeterHub($idm);
+    resetWorld();
+    $threw = null;
+    try {
+        for ($i = 0; $i < 4; $i++) { $hm->ReadFast(); }
+    } catch (\Throwable $e) { $threw = get_class($e) . ': ' . $e->getMessage(); }
+    check("8: $mt: fehlgeschlagenes Lesen wirft nicht und setzt Status 201", $threw === null && end($GLOBALS['STATUS']) === 201, $threw ?? json_encode($GLOBALS['STATUS']));
+}
+putenv('https_proxy'); putenv('HTTPS_PROXY');
+$GLOBALS['PROP'][ID]['Port'] = $srv[1];
 
 stopServer($srv);
 

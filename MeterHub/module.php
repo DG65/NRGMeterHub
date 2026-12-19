@@ -4161,7 +4161,7 @@ class MeterHub extends IPSModule
             $mb = $this->GetTransport();
             $ok = $driver->readFast($mb, $this);
             // Vor dem Sollwert-Schreiben festhalten, sonst überschreibt dessen Ergebnis den Grund.
-            $noAnswer = !$ok && $this->NoAnswer($mb);
+            $noAnswer = !$ok && $this->UsesIpAddress() && $this->NoAnswer($mb);
             // Schreibzyklus direkt im Anschluss an den Lesezyklus — kein
             // eigener Timer nötig. Läuft bei JEDEM Takt, auch ohne geänderten
             // Zielwert (siehe Klassenkommentar MHUB_BlueLogRpcDriver: das
@@ -4202,10 +4202,16 @@ class MeterHub extends IPSModule
     /** Kam vom Gerät gar keine Antwort? Eine Modbus-Ausnahme oder HTTP-Fehlerseite ist eine Antwort und zählt nicht. */
     private function NoAnswer($mb): bool
     {
-        if (is_object($mb) && property_exists($mb, 'unreachable')) {
+        // Nur Klassen, die ihre Fehlerursache öffentlich anbieten. Die Clients für Cloud und MQTT haben sie privat: ein
+        // Zugriff darauf wäre ein Fatal Error (0.42.7 stürzte so bei jedem fehlgeschlagenen Lesen eines Inexogy- oder
+        // Shelly-MQTT-Zählers ab).
+        if ($mb instanceof MHUB_TasmotaClient) {
             return (bool)$mb->unreachable;
         }
-        return is_object($mb) && property_exists($mb, 'lastError') && in_array($mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);
+        if ($mb instanceof MHUB_ModbusTcpClient) {
+            return in_array($mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);
+        }
+        return false;
     }
 
     /** Ab wie vielen Lesezyklen ohne Antwort in Folge gemeldet wird (ein einzelner Aussetzer ist noch kein Adresswechsel). */

@@ -2,6 +2,11 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.8 (2026-12-19)
+
+- **Fix: Absturz bei jedem fehlgeschlagenen Lesen eines Inexogy- oder Shelly-(MQTT-)Zählers (Fehler aus 0.42.7).** Die neue Prüfung „antwortet das Gerät gar nicht?“ las nach einem fehlgeschlagenen Lesen eine Eigenschaft des Verbindungsobjekts, die beim Inexogy-Cloud-Client und beim Shelly-MQTT-Client privat ist. Das ergab den Fatal Error „Cannot access private property MHUB_InexogyClient::$lastError“, der Lesezyklus brach ab, der Status wurde nicht auf 201 gesetzt, und das Protokoll füllte sich bei jedem Takt (Forum, hbraun, 19.12.2026: abgelaufener Inexogy-Zugriffsschlüssel, HTTP 401). Jetzt wird die Prüfung nur noch für Zähler ausgeführt, die per IP angesprochen werden (Modbus TCP direkt, Tasmota), und nur an Clients, die ihre Fehlerursache öffentlich anbieten. Zähler, die ihre Werte erfolgreich lesen, waren nie betroffen, ebenso wenig Modbus-Zähler und Tasmota. Nach dem Update steht ein Inexogy-Zähler mit abgelaufenem Zugriffsschlüssel wieder auf „Verbindungsfehler“ (201), bis man sich im Formular unter „Cloud-Zugang“ neu anmeldet.
+- **Prüfung:** `test-iolock.php` Abschnitt 8 lässt das fehlgeschlagene Lesen für **jeden** Zählertyp (alle 27) durch den echten Lesezyklus laufen: es darf nichts werfen, der Status muss 201 werden (bei Inexogy ohne Netzzugriff, über einen toten Proxy). Die Prüfungen 7o bis 7p2 verwenden jetzt echte Client-Objekte statt Ersatzobjekten. Zwei neue Mutationsproben (die alte Fassung der Prüfung und der entfernte Zählertyp-Schutz werden erkannt).
+
 ## 0.42.7 (2026-12-14)
 
 - **Neu: Ein nicht erreichbarer Zähler wird sichtbar.** Antwortet ein per IP angesprochener Zähler (Modbus TCP direkt oder HTTP) drei Lesezyklen in Folge nicht, steht im Formular „Gerät unter <Adresse> nicht erreichbar (seit <Zeit>). Hat sich die Adresse geändert? Feste Adresse im Router empfohlen.“, und dieselbe Meldung steht einmal im Protokoll. Antwortet er wieder, folgt eine zweite Meldung und die Zeile verschwindet. Der Fehlerstatus 201 erscheint wie bisher schon beim ersten Mal. Eine Modbus-Ausnahme (das Gerät antwortet, lehnt aber ein Register ab) zählt nicht als „nicht erreichbar“. Anlass: Ein Router hatte Geräten neue Adressen gegeben, und die Werte blieben tagelang unbemerkt stehen.
