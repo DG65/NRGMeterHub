@@ -2,6 +2,12 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.10 (2026-12-21)
+
+- **Die Statuszeile „inaktiv“ nennt jetzt den Grund.** Bisher stand bei Status 104 immer „Bitte Verbindung einstellen.“, auch wenn die IP-Adresse eingetragen und nur „Kommunikation aktiv“ ausgeschaltet war. Jetzt steht dort entweder „Kommunikation ist ausgeschaltet. „Kommunikation aktiv“ einschalten und übernehmen.“ oder „Bitte Verbindung einstellen und übernehmen.“. Der Zusatz „und übernehmen“ erinnert daran, dass Symcon Eingaben erst mit „Übernehmen“ speichert (die Eingabetaste genügt nicht). Die Zeile folgt weiter dem gespeicherten Stand und ist in jedem Verbindungsweg gleich gebaut. Anlass: Ein Nutzer im Forum hatte die Verbindungsdaten eingetragen, nicht übernommen und die Zeile nicht verstanden.
+- **Intern:** Der Test „ist die Verbindung eingestellt?“ steht jetzt an einer Stelle (`ConnectionConfigured()`), die `ApplyChanges()` und die Statuszeile gemeinsam nutzen.
+- **Prüfung:** `test-virtual.php` 47d bis 47d3 (beide Texte, in jedem Verbindungsweg, Rückkehr beim Einschalten) und zwei neue Mutationsproben in `mutate-shared.php`.
+
 ## 0.42.9 (2026-12-21)
 
 - **Fix: MBS Professional 3-75 (EMU Professional 3/75 TCP) las die Energiezähler falsch.** Bezug und Abgabe sind bei diesem Zähler 64-Bit-Werte (vier Register, in Wh). Der Treiber las nur 32 Bit und bekam dadurch die obere Hälfte des Werts, also immer 0 kWh. Jetzt werden alle vier Register gelesen. Die Registeradressen für Leistung, Spannung und Frequenz stimmen mit der EMU-Spezifikation „Modbus TCP“ V1.2 überein und bleiben. Gemeldet im Forum (Beitrag 23) mit den Registern, die dort am Gerät funktionieren.

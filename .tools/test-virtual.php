@@ -2487,7 +2487,12 @@ $statusCaption = function (string $mode, string $meter, int $code) use ($hub47) 
     foreach ($f['status'] as $st) { if ($st['code'] === $code) { return $st['caption']; } }
     return '';
 };
-check('47d: Status 104 ist in JEDEM Verbindungsweg gleich und neutral „Bitte Verbindung einstellen." (Forum-Feedback Mstaudi 20.09.2026: die Zeile folgt dem gespeicherten Stand, nicht dem offenen Formular)', $statusCaption('gateway', 'siemens_pac2200', 104) === 'Bitte Verbindung einstellen.' && $statusCaption('direct', 'siemens_pac2200', 104) === 'Bitte Verbindung einstellen.' && $statusCaption('gateway', 'inexogy', 104) === 'Bitte Verbindung einstellen.', $statusCaption('gateway', 'siemens_pac2200', 104));
+check('47d: Status 104 ist in JEDEM Verbindungsweg gleich und neutral „Bitte Verbindung einstellen und übernehmen." (Forum-Feedback Mstaudi 20.09.2026: die Zeile folgt dem gespeicherten Stand, nicht dem offenen Formular)', $statusCaption('gateway', 'siemens_pac2200', 104) === 'Bitte Verbindung einstellen und übernehmen.' && $statusCaption('direct', 'siemens_pac2200', 104) === 'Bitte Verbindung einstellen und übernehmen.' && $statusCaption('gateway', 'inexogy', 104) === 'Bitte Verbindung einstellen und übernehmen.', $statusCaption('gateway', 'siemens_pac2200', 104));
+IPS_SetProperty(9200, 'Active', false);
+$off47 = [$statusCaption('gateway', 'siemens_pac2200', 104), $statusCaption('direct', 'siemens_pac2200', 104), $statusCaption('gateway', 'inexogy', 104)];
+check('47d2: Ist „Kommunikation aktiv" gespeichert ausgeschaltet, sagt Status 104 genau das (und nicht „Verbindung einstellen") — in jedem Verbindungsweg', $off47 === array_fill(0, 3, 'Kommunikation ist ausgeschaltet. „Kommunikation aktiv“ einschalten und übernehmen.'), json_encode($off47, JSON_UNESCAPED_UNICODE));
+IPS_SetProperty(9200, 'Active', true);
+check('47d3: Wieder eingeschaltet, kehrt Status 104 zum Text „Verbindung einstellen" zurück', $statusCaption('direct', 'siemens_pac2200', 104) === 'Bitte Verbindung einstellen und übernehmen.', $statusCaption('direct', 'siemens_pac2200', 104));
 check('47e: Status 201 im Gateway-Modus nennt Brücke und Gateway', str_contains($statusCaption('gateway', 'siemens_pac2200', 201), 'Brücke und ModBus Gateway'), $statusCaption('gateway', 'siemens_pac2200', 201));
 check('47e: Status 201 bei Direkt und Cloud bleibt allgemein', $statusCaption('direct', 'siemens_pac2200', 201) === 'Verbindungsfehler – Zähler nicht erreichbar.' && !str_contains($statusCaption('gateway', 'inexogy', 201), 'Brücke'));
 

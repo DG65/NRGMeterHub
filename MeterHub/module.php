@@ -4111,23 +4111,9 @@ class MeterHub extends IPSModule
         $this->RegisterVariables();
         // Bereitschaft: Modbus-Zähler brauchen eine IP, Cloud-Zähler ein
         // gültiges Zugriffs-Token samt gewählter Zähler-UID.
-        $isCloud = $this->IsCloudMeter();
-        // Symbox-Gateway: Host/Port entfallen, bereit ist die Instanz mit einer
-        // gewählten Brücke. Ob die Brücke selbst mit einem Gateway verbunden ist,
-        // ändert sich unabhängig von dieser Instanz — dann scheitert der
-        // Lesezyklus mit Status 201 und erklärendem Text, die Timer laufen.
-        $isHttp  = $this->IsHttpMeter();
         $isMqtt  = $this->IsMqttMeter();
-        $ready   = $isCloud
-            ? ($this->ReadAttributeString('InexogyToken') !== '' && $this->ReadPropertyString('InexogyMeterID') !== '')
-            : ($isMqtt
-                ? ($this->ReadPropertyInteger('MqttBridgeID') > 0 && trim($this->ReadPropertyString('MqttTopic')) !== '')
-                : ($isHttp
-                    ? $this->ReadPropertyString('Host') !== ''
-                    : ($this->ReadPropertyString('ConnectionMode') === 'gateway'
-                        ? $this->ReadPropertyInteger('BridgeInstanceID') > 0
-                        : $this->ReadPropertyString('Host') !== '')));
-        if ($isMqtt && $this->ReadPropertyInteger('MqttBridgeID') > 0 && function_exists('MHUBM_Refresh')) {
+        $ready   = $this->ConnectionConfigured();
+        if ($isMqtt &&$this->ReadPropertyInteger('MqttBridgeID') > 0 && function_exists('MHUBM_Refresh')) {
             // Die Brücke baut ihren Empfangsfilter aus den Topics der zugeordneten Instanzen — nach jeder Änderung hier neu
             try {
                 @MHUBM_Refresh($this->ReadPropertyInteger('MqttBridgeID'));
@@ -4154,6 +4140,43 @@ class MeterHub extends IPSModule
         $this->SetTimerInterval('FastTimer', $this->ReadPropertyInteger('IntervalFast') * 1000);
         $this->SetTimerInterval('SlowTimer', $this->ReadPropertyInteger('IntervalSlow') * 1000);
         $this->SetStatus(102);
+    }
+
+    /**
+     * Ist die Verbindung nach dem GESPEICHERTEN Stand so weit eingestellt, dass gelesen werden kann?
+     * Modbus-Zähler brauchen eine IP, Cloud-Zähler ein gültiges Zugriffs-Token samt gewählter
+     * Zähler-UID. Symbox-Gateway: Host/Port entfallen, bereit ist die Instanz mit einer gewählten
+     * Brücke. Ob die Brücke selbst mit einem Gateway verbunden ist, ändert sich unabhängig von
+     * dieser Instanz — dann scheitert der Lesezyklus mit Status 201 und erklärendem Text, die
+     * Timer laufen. Gemeinsam genutzt von ApplyChanges() und der Statuszeile des Formulars.
+     */
+    private function ConnectionConfigured(): bool
+    {
+        if ($this->IsCloudMeter()) {
+            return $this->ReadAttributeString('InexogyToken') !== '' && $this->ReadPropertyString('InexogyMeterID') !== '';
+        }
+        if ($this->IsMqttMeter()) {
+            return $this->ReadPropertyInteger('MqttBridgeID') > 0 && trim($this->ReadPropertyString('MqttTopic')) !== '';
+        }
+        if ($this->IsHttpMeter()) {
+            return $this->ReadPropertyString('Host') !== '';
+        }
+        return $this->ReadPropertyString('ConnectionMode') === 'gateway'
+            ? $this->ReadPropertyInteger('BridgeInstanceID') > 0
+            : $this->ReadPropertyString('Host') !== '';
+    }
+
+    /**
+     * Text der Statuszeile für 104 (inaktiv). Folgt wie bisher dem GESPEICHERTEN Stand und ist in jedem
+     * Verbindungsweg gleich gebaut (Forum-Feedback 20.09.2026). Neu (0.42.10, Forum 21.12.2026): nennt den
+     * Grund — ausgeschaltet oder noch nicht eingestellt — und dass erst „Übernehmen“ die Eingaben speichert;
+     * ein Nutzer hatte die Verbindungsdaten eingetragen, nicht übernommen und die Zeile nicht verstanden.
+     */
+    private function InactiveStatusCaption(): string
+    {
+        return !$this->ReadPropertyBoolean('Active')
+            ? 'Communication is switched off. Switch on "Communication active", then apply.'
+            : 'Please set up the connection, then apply.';
     }
 
     public function ReadFast()
@@ -5473,7 +5496,7 @@ The function is still set to "none" there — deliberately, because otherwise th
             // 104 bewusst neutral und in jedem Verbindungsweg gleich: die Statuszeile folgt dem GESPEICHERTEN
             // Stand, ein Wechsel des Verbindungswegs im offenen Formular ändert sie nicht (Forum-Feedback 20.09.2026).
             'status' => [
-                ['code' => 104, 'icon' => 'inactive', 'caption' => 'Please set up the connection.'],
+                ['code' => 104, 'icon' => 'inactive', 'caption' => $this->InactiveStatusCaption()],
                 ['code' => 102, 'icon' => 'active',   'caption' => 'Connection active.'],
                 ['code' => 201, 'icon' => 'error',    'caption' => ($connectionMode === 'gateway' && !$isCloud)
                     ? MHUB_Text::t('Connection error – no response via the bridge: check the bridge and the ModBus gateway (unit ID = DeviceID at the gateway).')

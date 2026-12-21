@@ -45,6 +45,9 @@ $add('MBS: Leistung „nicht vorhanden“ wird geschrieben', '$power !== -214748
 $add('MBS: Spannung „nicht vorhanden“ geht in den Mittelwert', '!in_array(0x8000, $volts, true)', 'true', $M0);
 $add('MBS: Phasenspannung „nicht vorhanden“ wird geschrieben', 'if ($volts[$k] !== 0x8000) {', 'if (true) {', $M0);
 $add('MBS: Frequenz „nicht vorhanden“ wird geschrieben', '$f !== null && $mb->u16($f, 0) !== 0x8000', '$f !== null', $M0);
+// Statuszeile 104 (0.42.10): Grund „ausgeschaltet“ gegen „nicht eingestellt“
+$add('Status 104: ausgeschaltet und nicht eingestellt vertauscht', "return !\$this->ReadPropertyBoolean('Active')\n            ? 'Communication is switched off.", "return \$this->ReadPropertyBoolean('Active')\n            ? 'Communication is switched off.", $M0);
+$add('Status 104: folgt nicht dem gespeicherten Stand (immer „Verbindung einstellen“)', "return !\$this->ReadPropertyBoolean('Active')\n            ? 'Communication is switched off.", "return false\n            ? 'Communication is switched off.", $M0);
 // Fachpanels und Lizenzhinweis
 $add('Aufbau: ausgeblendet hat nicht mehr Vorrang', "!empty(\$r['Hidden']) ? 'hidden' : (!empty(\$r['Closed']) ? 'closed'", "!empty(\$r['Closed']) ? 'closed' : (!empty(\$r['Hidden']) ? 'hidden'");
 $add('Aufbau: Sortierung vertauscht Position und Reihenfolge', "[\$a['pos'], \$a['idx']] <=> [\$b['pos'], \$b['idx']]", "[\$a['idx'], \$a['pos']] <=> [\$b['idx'], \$b['pos']]");
