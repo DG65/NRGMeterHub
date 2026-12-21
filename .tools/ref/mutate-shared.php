@@ -31,6 +31,20 @@ $add('Codec: readFloat32 ignoriert Wortreihenfolge', "if (\$this->wordSwap) {\n 
 $add('Codec: readFloat32 Byte-Reihenfolge', "unpack('G', \$raw)", "unpack('g', \$raw)");
 $add('Codec: readDouble64 ignoriert Wortreihenfolge', '$w = array_reverse($w);', ';');
 $add('Codec: packFloat32 ignoriert Wortreihenfolge', 'return $this->wordSwap ? [$w1, $w0] : [$w0, $w1];', 'return [$w0, $w1];');
+$add('Codec: s64 Wortbreite', '($this->u16($regs, $offset) << 48)', '($this->u16($regs, $offset) << 47)');
+$add('Codec: s64 ohne die oberen 32 Bit', '($this->u16($regs, $offset) << 48) | ($this->u16($regs, $offset + 1) << 32)', '0');
+$add('Codec: s64 vertauschte Wortreihenfolge', '| ($this->u16($regs, $offset + 2) << 16) | $this->u16($regs, $offset + 3);', '| ($this->u16($regs, $offset + 3) << 16) | $this->u16($regs, $offset + 2);');
+// EMU Professional / MBS Professional (0.42.9)
+$M0 = 'MeterHub/module.php';
+$add('MBS: Bezug liest nur zwei Register', '$mb->readHolding(4201, 4); // Bezug INT64, Wh', '$mb->readHolding(4201, 2); // Bezug INT64, Wh', $M0);
+$add('MBS: Lieferung liest falsche Adresse', '$mb->readHolding(4281, 4); // Lieferung INT64, Wh', '$mb->readHolding(4282, 4); // Lieferung INT64, Wh', $M0);
+$add('MBS: Energie in Wh statt kWh falsch umgerechnet', "SetVarEnergykWh('energy_import', \$mb->s64(\$imp, 0) * 0.001)", "SetVarEnergykWh('energy_import', \$mb->s64(\$imp, 0) * 0.01)", $M0);
+$add('MBS: Bezug „nicht vorhanden“ wird geschrieben', '$imp !== null && $mb->s64($imp, 0) !== PHP_INT_MIN', '$imp !== null', $M0);
+$add('MBS: Lieferung „nicht vorhanden“ wird geschrieben', '$exp !== null && $mb->s64($exp, 0) !== PHP_INT_MIN', '$exp !== null', $M0);
+$add('MBS: Leistung „nicht vorhanden“ wird geschrieben', '$power !== -2147483648', 'true', $M0);
+$add('MBS: Spannung „nicht vorhanden“ geht in den Mittelwert', '!in_array(0x8000, $volts, true)', 'true', $M0);
+$add('MBS: Phasenspannung „nicht vorhanden“ wird geschrieben', 'if ($volts[$k] !== 0x8000) {', 'if (true) {', $M0);
+$add('MBS: Frequenz „nicht vorhanden“ wird geschrieben', '$f !== null && $mb->u16($f, 0) !== 0x8000', '$f !== null', $M0);
 // Fachpanels und Lizenzhinweis
 $add('Aufbau: ausgeblendet hat nicht mehr Vorrang', "!empty(\$r['Hidden']) ? 'hidden' : (!empty(\$r['Closed']) ? 'closed'", "!empty(\$r['Closed']) ? 'closed' : (!empty(\$r['Hidden']) ? 'hidden'");
 $add('Aufbau: Sortierung vertauscht Position und Reihenfolge', "[\$a['pos'], \$a['idx']] <=> [\$b['pos'], \$b['idx']]", "[\$a['idx'], \$a['pos']] <=> [\$b['idx'], \$b['pos']]");

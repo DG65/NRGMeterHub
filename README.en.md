@@ -126,7 +126,7 @@ only serves the correct labelling.
 | Meter | Notes |
 |---|---|
 | **Socomec Countis** (E23/E24/E27/E28/E34/E44) | FC 0x03; U/I/f as UInt32, P/Q as Int32, energy UInt32. Scales derived from OpenEMS — **check the power scale on the device in particular**. |
-| **MBS Professional 3-75** | M-Bus→Modbus gateway, FC 0x03. Import/export (kWh), active power, voltage, frequency. Integer type sizes derived from the Symcon templates. |
+| **MBS Professional 3-75** | EMU Professional 3/75 TCP (three-phase meter with TCP/IP module), FC 0x03. Import/export (kWh, 64-bit counter), active power, voltage, frequency. Registers per the EMU "Modbus TCP" specification V1.2; experimental until the values are confirmed on the device. |
 
 For experimental meters, compare the measured values with the device display; if values look
 implausible, the **WordSwap** or **invert** switch helps.

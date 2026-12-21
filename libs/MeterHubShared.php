@@ -44,6 +44,15 @@ trait MHUB_ModbusCodec
         return $v > 2147483647 ? $v - 4294967296 : $v;
     }
 
+    // 64-Bit-Ganzzahl mit Vorzeichen über 4 Register, Big-Endian (höchstwertiges Wort zuerst). PHP-Ganzzahlen sind 64 Bit
+    // breit und vorzeichenbehaftet, das Verschieben läuft deshalb ohne Umweg ins Negative über (0x8000… = PHP_INT_MIN).
+    // Ein fehlendes Register zählt als 0. Gebraucht z. B. für die Wirkenergie des EMU Professional (INT64, in Wh).
+    public function s64($regs, $offset)
+    {
+        return ($this->u16($regs, $offset) << 48) | ($this->u16($regs, $offset + 1) << 32)
+            | ($this->u16($regs, $offset + 2) << 16) | $this->u16($regs, $offset + 3);
+    }
+
     // IEEE-754 Float32 über 2 Register. Standard Big-Endian (ABCD); bei
     // gesetztem $wordSwap werden die beiden Wörter getauscht (CDAB).
     public function readFloat32($regs, $offset)

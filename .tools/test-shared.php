@@ -32,6 +32,10 @@ check('u32: erstes Register ist das höherwertige', $c->u32([0x0001, 0x0002], 0)
 check('s32: Grenzen', $c->s32([0x7FFF, 0xFFFF], 0) === 2147483647 && $c->s32([0x8000, 0x0000], 0) === -2147483648 && $c->s32([0xFFFF, 0xFFFF], 0) === -1 && $c->s32([0, 5], 0) === 5);
 check('u32sw: erstes Register ist das niederwertige', $c->u32sw([0x0002, 0x0001], 0) === 65538);
 check('s32sw: Grenzen', $c->s32sw([0xFFFF, 0x7FFF], 0) === 2147483647 && $c->s32sw([0x0000, 0x8000], 0) === -2147483648 && $c->s32sw([0xFFFF, 0xFFFF], 0) === -1);
+check('s64: erstes Register ist das höchstwertige, Wort für Wort', $c->s64([0x0001, 0x0002, 0x0003, 0x0004], 0) === 0x0001000200030004);
+check('s64: Wert über 2^32 (5 000 000 000)', $c->s64([0x0000, 0x0001, 0x2A05, 0xF200], 0) === 5000000000);
+check('s64: Grenzen (größter, kleinster, −1)', $c->s64([0x7FFF, 0xFFFF, 0xFFFF, 0xFFFF], 0) === PHP_INT_MAX && $c->s64([0x8000, 0, 0, 0], 0) === PHP_INT_MIN && $c->s64([0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF], 0) === -1);
+check('s64: mit Offset, fehlendes Register zählt als 0', $c->s64([9, 9, 0, 0, 0, 7], 2) === 7 && $c->s64([0, 0, 0], 0) === 0);
 check('readFloat32: 1,5 = 0x3FC00000 (ABCD)', $c->readFloat32([0x3FC0, 0x0000], 0) === 1.5);
 check('readFloat32: Wortreihenfolge getauscht (CDAB)', (function () use ($c) { $c->setWordSwap(true); $r = $c->readFloat32([0x0000, 0x3FC0], 0); $c->setWordSwap(false); return $r === 1.5; })());
 check('readFloat32: mit Offset', $c->readFloat32([9, 9, 0x3FC0, 0x0000], 2) === 1.5);

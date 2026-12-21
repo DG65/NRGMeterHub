@@ -2,6 +2,14 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.9 (2026-12-21)
+
+- **Fix: MBS Professional 3-75 (EMU Professional 3/75 TCP) las die Energiezähler falsch.** Bezug und Abgabe sind bei diesem Zähler 64-Bit-Werte (vier Register, in Wh). Der Treiber las nur 32 Bit und bekam dadurch die obere Hälfte des Werts, also immer 0 kWh. Jetzt werden alle vier Register gelesen. Die Registeradressen für Leistung, Spannung und Frequenz stimmen mit der EMU-Spezifikation „Modbus TCP“ V1.2 überein und bleiben. Gemeldet im Forum (Beitrag 23) mit den Registern, die dort am Gerät funktionieren.
+- **Ein nicht vorhandener Wert wird nicht mehr als Messwert geschrieben.** Das Gerät meldet fehlende Werte als kleinsten Wert des Typs (bei der Leistung −2 147 483 648). Solche Werte werden jetzt weggelassen, statt als „−2 Mrd. W“ oder „3 276,8 V“ in den Variablen zu stehen.
+- **Beschreibung berichtigt:** Der „MBS Professional 3-75“ ist ein Drehstromzähler der EMU Electronic AG mit TCP/IP-Modul, kein M-Bus-Gateway. Auswahlname und Kennung bleiben unverändert, bestehende Instanzen sind nicht betroffen. Der Treiber bleibt „experimentell“, bis jemand die Werte am Gerät bestätigt hat.
+- **Neu im gemeinsamen Baustein:** Lesefunktion `s64()` für 64-Bit-Ganzzahlen mit Vorzeichen (beide Modbus-Clients).
+- **Prüfung:** neuer Prüfstand `test-mbs.php` mit den echten Zahlen aus dem Forum (10 428,43 kWh, 22 039,10 kWh, −41 W) und einem Wert über 2^32; `test-shared.php` für `s64()`; zwölf neue Mutationsproben in `mutate-shared.php`.
+
 ## 0.42.8 (2026-12-19)
 
 - **Fix: Absturz bei jedem fehlgeschlagenen Lesen eines Inexogy- oder Shelly-(MQTT-)Zählers (Fehler aus 0.42.7).** Die neue Prüfung „antwortet das Gerät gar nicht?“ las nach einem fehlgeschlagenen Lesen eine Eigenschaft des Verbindungsobjekts, die beim Inexogy-Cloud-Client und beim Shelly-MQTT-Client privat ist. Das ergab den Fatal Error „Cannot access private property MHUB_InexogyClient::$lastError“, der Lesezyklus brach ab, der Status wurde nicht auf 201 gesetzt, und das Protokoll füllte sich bei jedem Takt (Forum, hbraun, 19.12.2026: abgelaufener Inexogy-Zugriffsschlüssel, HTTP 401). Jetzt wird die Prüfung nur noch für Zähler ausgeführt, die per IP angesprochen werden (Modbus TCP direkt, Tasmota), und nur an Clients, die ihre Fehlerursache öffentlich anbieten. Zähler, die ihre Werte erfolgreich lesen, waren nie betroffen, ebenso wenig Modbus-Zähler und Tasmota. Nach dem Update steht ein Inexogy-Zähler mit abgelaufenem Zugriffsschlüssel wieder auf „Verbindungsfehler“ (201), bis man sich im Formular unter „Cloud-Zugang“ neu anmeldet.

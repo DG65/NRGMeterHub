@@ -1725,11 +1725,14 @@ class MHUB_SocomecCountisDriver implements MHUB_MeterDriverInterface
 }
 
 // ---------------------------------------------------------------------------
-// MHUB_MbsProfessionalDriver — MBS Professional 3-75 M-Bus/Modbus-Gateway (EXPERIMENTELL)
-// FC 0x03, Big-Endian. Aus den IP-Symcon-Forum-Vorlagen abgeleitet: Bezug/
-// Abgabe als UInt32 ×0,001 kWh, Wirkleistung Int32 (W), Spannung/Frequenz
-// UInt16 ×0,1. Integer-Typgrößen aus den Vorlagen abgeleitet — an echtem
-// Gateway prüfen.
+// MHUB_MbsProfessionalDriver — MBS Professional 3-75 = EMU Professional 3/75 TCP (EXPERIMENTELL)
+// Ein Drehstromzähler der EMU Electronic AG mit TCP/IP-Modul (kein Gateway). Quelle: EMU „Modbus TCP Spezifikation“ V1.2
+// (13.06.2019), die Registeradressen stimmen mit einer echten Einrichtung im Forum überein (Björn, 21.12.2026).
+// FC 0x03, Big-Endian, alle Werte vorzeichenbehaftet. In der Doku zählen die Register ab 1, auf dem Draht steht eine Zahl weniger:
+// Wirkleistung gesamt 4528 (INT32, W), Spannung L1–L3 4568–4570 (INT16, V/10), Netzfrequenz 4627 (INT16, Hz/10),
+// Wirkenergie Bezug 4202 / Lieferung 4282 (**INT64**, Wh — vier Register!). Ein nicht vorhandener Wert steht als kleinster
+// Wert des Typs da (INT32: −2147483648). Die Unit-ID ignoriert das Modul.
+// Bis 0.42.8 las der Treiber die Energie als UInt32 und bekam dadurch nur die obere Hälfte des Werts: immer 0.
 // ---------------------------------------------------------------------------
 
 class MHUB_MbsProfessionalDriver implements MHUB_MeterDriverInterface
@@ -1740,8 +1743,8 @@ class MHUB_MbsProfessionalDriver implements MHUB_MeterDriverInterface
             ['power_total',   'Total active power', 'F', 'NRG.Watt',   true,  'total',  'FC3 4527'],
             ['voltage_avg',   'Average voltage',          'F', 'NRG.Volt',   false, 'total',  'FC3 4567/68/69 Ø'],
             ['frequency',     'Frequency',            'F', 'MHB.Hz',  false, 'total',  'FC3 4626 (×0,1)'],
-            ['energy_import', 'Active energy import',    'F', 'NRG.kWh', true,  'energy', 'FC3 4201 (×0,001)'],
-            ['energy_export', 'Active energy export',   'F', 'NRG.kWh', true,  'energy', 'FC3 4281 (×0,001)'],
+            ['energy_import', 'Active energy import',    'F', 'NRG.kWh', true,  'energy', 'FC3 4201 (INT64, Wh)'],
+            ['energy_export', 'Active energy export',   'F', 'NRG.kWh', true,  'energy', 'FC3 4281 (INT64, Wh)'],
             ['connected',     'Connection',          'B', '~Alert.Reversed', false, 'errors', ''],
         ];
     }
@@ -1771,29 +1774,38 @@ class MHUB_MbsProfessionalDriver implements MHUB_MeterDriverInterface
         }
         $hub->SetVarBool('connected', true);
 
-        $hub->SetVarFloat('power_total', (float)$mb->s32($p, 0));
-        $hub->SetVarFloat('voltage_avg',
-            ($mb->u16($v, 0) + $mb->u16($v, 1) + $mb->u16($v, 2)) * 0.1 / 3.0);
-        if ($f !== null) {
+        // „Nicht vorhanden“ = kleinster Wert des Typs (INT32 bzw. INT16): dann nichts schreiben statt −2 147 483 648 W.
+        $power = $mb->s32($p, 0);
+        if ($power !== -2147483648) {
+            $hub->SetVarFloat('power_total', (float)$power);
+        }
+        $volts = [$mb->u16($v, 0), $mb->u16($v, 1), $mb->u16($v, 2)];
+        if (!in_array(0x8000, $volts, true)) {
+            $hub->SetVarFloat('voltage_avg', array_sum($volts) * 0.1 / 3.0);
+        }
+        if ($f !== null && $mb->u16($f, 0) !== 0x8000) {
             $hub->SetVarFloat('frequency', $mb->u16($f, 0) * 0.1);
         }
         if ($hub->GroupActive('GroupVoltagePhase')) {
-            $hub->SetVarFloat('u_l1_n', $mb->u16($v, 0) * 0.1);
-            $hub->SetVarFloat('u_l2_n', $mb->u16($v, 1) * 0.1);
-            $hub->SetVarFloat('u_l3_n', $mb->u16($v, 2) * 0.1);
+            foreach (['u_l1_n', 'u_l2_n', 'u_l3_n'] as $k => $ident) {
+                if ($volts[$k] !== 0x8000) {
+                    $hub->SetVarFloat($ident, $volts[$k] * 0.1);
+                }
+            }
         }
         return true;
     }
 
     public function readSlow($mb, $hub)
     {
-        $imp = $mb->readHolding(4201, 2); // Bezug UInt32
-        $exp = $mb->readHolding(4281, 2); // Abgabe UInt32
-        if ($imp !== null) {
-            $hub->SetVarEnergykWh('energy_import', $mb->u32($imp, 0) * 0.001);
+        $imp = $mb->readHolding(4201, 4); // Bezug INT64, Wh
+        $exp = $mb->readHolding(4281, 4); // Lieferung INT64, Wh
+        // Kleinster Wert (PHP_INT_MIN) = „nicht vorhanden“: nicht schreiben.
+        if ($imp !== null && $mb->s64($imp, 0) !== PHP_INT_MIN) {
+            $hub->SetVarEnergykWh('energy_import', $mb->s64($imp, 0) * 0.001);
         }
-        if ($exp !== null) {
-            $hub->SetVarEnergykWh('energy_export', $mb->u32($exp, 0) * 0.001);
+        if ($exp !== null && $mb->s64($exp, 0) !== PHP_INT_MIN) {
+            $hub->SetVarEnergykWh('energy_export', $mb->s64($exp, 0) * 0.001);
         }
     }
 }
