@@ -2,6 +2,12 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.11 (2026-12-22)
+
+- **Neu: MBS Professional 3-75 (EMU Professional 3/75 TCP) liefert Strom und Wirkleistung je Phase.** Zwei Gruppen wie bei den anderen Zählern („Strom je Phase“, „Wirkleistung je Phase“), beide ab Werk an und einzeln abschaltbar. Die Register stammen aus der EMU-Spezifikation „Modbus TCP“ V1.2 (Strom in mA, Leistung in W) und sind noch nicht an einem Gerät bestätigt; bitte mit der Anzeige des Zählers vergleichen. Ein Netzzähler meldet die Phasenströme damit auch an den Phasenwächter des EMS. Gewünscht im Forum (Beitrag 27).
+- **„Experimentell“ entfällt beim MBS Professional 3-75.** Zählerstände, Leistung, Spannung und Frequenz sind an einem echten Gerät bestätigt (Forum, Beitrag 25).
+- **Prüfung:** `test-mbs.php` Abschnitt 5 und neue Mutationsproben in `mutate-shared.php`.
+
 ## 0.42.10 (2026-12-21)
 
 - **Die Statuszeile „inaktiv“ nennt jetzt den Grund.** Bisher stand bei Status 104 immer „Bitte Verbindung einstellen.“, auch wenn die IP-Adresse eingetragen und nur „Kommunikation aktiv“ ausgeschaltet war. Jetzt steht dort entweder „Kommunikation ist ausgeschaltet. „Kommunikation aktiv“ einschalten und übernehmen.“ oder „Bitte Verbindung einstellen und übernehmen.“. Der Zusatz „und übernehmen“ erinnert daran, dass Symcon Eingaben erst mit „Übernehmen“ speichert (die Eingabetaste genügt nicht). Die Zeile folgt weiter dem gespeicherten Stand und ist in jedem Verbindungsweg gleich gebaut. Anlass: Ein Nutzer im Forum hatte die Verbindungsdaten eingetragen, nicht übernommen und die Zeile nicht verstanden.

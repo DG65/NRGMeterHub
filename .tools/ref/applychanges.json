@@ -3459,6 +3459,42 @@
                     "MHB.Hz",
                     "angelegt_als_3"
                 ],
+                "i_l1": [
+                    "Strom L1",
+                    2,
+                    "NRG.Ampere",
+                    "angelegt_als_10"
+                ],
+                "i_l2": [
+                    "Strom L2",
+                    2,
+                    "NRG.Ampere",
+                    "angelegt_als_11"
+                ],
+                "i_l3": [
+                    "Strom L3",
+                    2,
+                    "NRG.Ampere",
+                    "angelegt_als_12"
+                ],
+                "p_l1": [
+                    "Wirkleistung L1",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_13"
+                ],
+                "p_l2": [
+                    "Wirkleistung L2",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_14"
+                ],
+                "p_l3": [
+                    "Wirkleistung L3",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_15"
+                ],
                 "power_total": [
                     "Wirkleistung gesamt",
                     2,
@@ -5266,7 +5302,7 @@
             "schreibzugriffe": [],
             "sperre": "",
             "protokoll": [
-                "„Bezug/Einspeisung vertauscht\" eingeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10320 ↔ #10321, #10348 ↔ #10349). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
+                "„Bezug/Einspeisung vertauscht\" eingeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10326 ↔ #10327, #10354 ↔ #10355). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
             ],
             "warnungen": [],
             "variablen": {
@@ -5486,7 +5522,7 @@
             "schreibzugriffe": [],
             "sperre": "",
             "protokoll": [
-                "„Bezug/Einspeisung vertauscht\" ausgeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10321 ↔ #10320, #10349 ↔ #10348). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
+                "„Bezug/Einspeisung vertauscht\" ausgeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10327 ↔ #10326, #10355 ↔ #10354). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
             ],
             "warnungen": [],
             "variablen": {

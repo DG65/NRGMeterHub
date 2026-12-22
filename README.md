@@ -129,7 +129,7 @@ Formular dient nur der richtigen Beschriftung.
 | Zähler | Anmerkung |
 |---|---|
 | **Socomec Countis** (E23/E24/E27/E28/E34/E44) | FC 0x03; U/I/f als UInt32, P/Q als Int32, Energie UInt32. Skalen aus OpenEMS abgeleitet — **v. a. die Leistungs-Skala am Gerät prüfen**. |
-| **MBS Professional 3-75** | EMU Professional 3/75 TCP (Drehstromzähler mit TCP/IP-Modul), FC 0x03. Bezug/Abgabe (kWh, 64-Bit-Zählerstand), Wirkleistung, Spannung, Frequenz. Register nach der EMU-Spezifikation „Modbus TCP“ V1.2; experimentell, bis die Werte am Gerät bestätigt sind. |
+| **MBS Professional 3-75** | EMU Professional 3/75 TCP (Drehstromzähler mit TCP/IP-Modul), FC 0x03. Bezug/Abgabe (kWh, 64-Bit-Zählerstand), Wirkleistung, Spannung, Frequenz, dazu Strom und Wirkleistung je Phase. Register nach der EMU-Spezifikation „Modbus TCP“ V1.2; Zählerstände, Leistung, Spannung und Frequenz sind an einem echten Gerät bestätigt, die Werte je Phase (Strom, Leistung) noch nicht. |
 
 Bei experimentellen Zählern die Messwerte gegen die Geräteanzeige abgleichen; bei
 unplausiblen Werten helfen der **WordSwap**- bzw. **Invers**-Schalter.

@@ -1168,7 +1168,7 @@ ausgeliefert wird.
   Kein Zählerstand unter 97. Solarpark-Systemprotokoll ist mit „Socket ist nicht
   verbunden"-Warnungen geflutet: eigene `trigger_error`-Ausgaben mit `limit` 60–100 suchen,
   NaN-Werte vor `json_encode` in Text wandeln (sonst leere Ausgabe).
-- Als **experimentell** markierte Treiber (Socomec, MBS) sind aus Vorlagen abgeleitet und
+- Als **experimentell** markierte Treiber (Socomec; MBS bis 0.42.10) sind aus Vorlagen abgeleitet und
   nicht hardwareverifiziert — das gehört sichtbar ins Dropdown und in die README.
 - **Gegenrecherche statt Neuentwurf (27.07.2026, Verbund-Erwartung „aktives Engagement"):**
   Für Socomec Countis gegen die offizielle E23-Kommunikationstabelle gegengeprüft (über eine

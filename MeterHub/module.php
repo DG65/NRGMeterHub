@@ -1725,13 +1725,15 @@ class MHUB_SocomecCountisDriver implements MHUB_MeterDriverInterface
 }
 
 // ---------------------------------------------------------------------------
-// MHUB_MbsProfessionalDriver — MBS Professional 3-75 = EMU Professional 3/75 TCP (EXPERIMENTELL)
+// MHUB_MbsProfessionalDriver — MBS Professional 3-75 = EMU Professional 3/75 TCP
 // Ein Drehstromzähler der EMU Electronic AG mit TCP/IP-Modul (kein Gateway). Quelle: EMU „Modbus TCP Spezifikation“ V1.2
 // (13.06.2019), die Registeradressen stimmen mit einer echten Einrichtung im Forum überein (Björn, 21.12.2026).
 // FC 0x03, Big-Endian, alle Werte vorzeichenbehaftet. In der Doku zählen die Register ab 1, auf dem Draht steht eine Zahl weniger:
 // Wirkleistung gesamt 4528 (INT32, W), Spannung L1–L3 4568–4570 (INT16, V/10), Netzfrequenz 4627 (INT16, Hz/10),
 // Wirkenergie Bezug 4202 / Lieferung 4282 (**INT64**, Wh — vier Register!). Ein nicht vorhandener Wert steht als kleinster
 // Wert des Typs da (INT32: −2147483648). Die Unit-ID ignoriert das Modul.
+// Je Phase (seit 0.42.11): Wirkleistung 4522/4524/4526 (INT32, W), Strom 4592/4594/4596 (INT32, mA). Zählerstände, Leistung,
+// Spannung und Frequenz sind an einem echten Gerät bestätigt (Forum #25, 21.12.2026), die Phasenwerte noch nicht.
 // Bis 0.42.8 las der Treiber die Energie als UInt32 und bekam dadurch nur die obere Hälfte des Werts: immer 0.
 // ---------------------------------------------------------------------------
 
@@ -1756,6 +1758,16 @@ class MHUB_MbsProfessionalDriver implements MHUB_MeterDriverInterface
                 ['u_l1_n', 'Voltage L1', 'F', 'NRG.Volt', false, 'voltage', 'FC3 4567 (×0,1)'],
                 ['u_l2_n', 'Voltage L2', 'F', 'NRG.Volt', false, 'voltage', 'FC3 4568 (×0,1)'],
                 ['u_l3_n', 'Voltage L3', 'F', 'NRG.Volt', false, 'voltage', 'FC3 4569 (×0,1)'],
+            ]],
+            'GroupCurrentPhase' => ['caption' => 'Current per phase', 'vars' => [
+                ['i_l1', 'Current L1', 'F', 'NRG.Ampere', false, 'current', 'FC3 4591 (INT32, mA)'],
+                ['i_l2', 'Current L2', 'F', 'NRG.Ampere', false, 'current', 'FC3 4593 (INT32, mA)'],
+                ['i_l3', 'Current L3', 'F', 'NRG.Ampere', false, 'current', 'FC3 4595 (INT32, mA)'],
+            ]],
+            'GroupPowerPhase' => ['caption' => 'Active power per phase', 'vars' => [
+                ['p_l1', 'Active power L1', 'F', 'NRG.Watt', false, 'power', 'FC3 4521 (INT32, W)'],
+                ['p_l2', 'Active power L2', 'F', 'NRG.Watt', false, 'power', 'FC3 4523 (INT32, W)'],
+                ['p_l3', 'Active power L3', 'F', 'NRG.Watt', false, 'power', 'FC3 4525 (INT32, W)'],
             ]],
         ];
     }
@@ -1793,7 +1805,29 @@ class MHUB_MbsProfessionalDriver implements MHUB_MeterDriverInterface
                 }
             }
         }
+        // Je Phase: eigene Blöcke, ein Fehler hier lässt die Gesamtwerte und den Verbindungsstatus unberührt.
+        if ($hub->GroupActive('GroupCurrentPhase')) {
+            $this->readPhases($mb, $hub, 4591, ['i_l1', 'i_l2', 'i_l3'], 0.001); // Strom Int32, mA
+        }
+        if ($hub->GroupActive('GroupPowerPhase')) {
+            $this->readPhases($mb, $hub, 4521, ['p_l1', 'p_l2', 'p_l3'], 1.0);   // Wirkleistung Int32, W
+        }
         return true;
+    }
+
+    /** Drei aufeinanderfolgende INT32-Werte (L1, L2, L3); „nicht vorhanden“ wird nicht geschrieben. */
+    private function readPhases($mb, $hub, int $address, array $idents, float $factor): void
+    {
+        $r = $mb->readHolding($address, 6);
+        if ($r === null) {
+            return;
+        }
+        foreach ($idents as $k => $ident) {
+            $raw = $mb->s32($r, 2 * $k);
+            if ($raw !== -2147483648) {
+                $hub->SetVarFloat($ident, $raw * $factor);
+            }
+        }
     }
 
     public function readSlow($mb, $hub)
@@ -5213,7 +5247,7 @@ The function is still set to "none" there — deliberately, because otherwise th
                         ['type' => 'Label', 'caption' => 'Supported meters: Siemens SENTRON PAC2200 (FC 0x03); Janitza UMG series (UMG 604/605/509/512/806/96PA/801 classic map, UMG 800 factory map, FC 0x03); Eastron SDM72D-M v2, WhatWatt and Phoenix Contact EEM-EM375/EEM-XM (FC 0x04, input registers).'],
                         ['type' => 'Label', 'caption' => 'Note on Eastron/Phoenix: these mostly speak Modbus RTU and connect through an RTU/TCP gateway (enter its IP). The Eastron factory default device address is 1; Phoenix EEM-EM375 often uses unit ID 255, EEM-XM mostly 1. WhatWatt speaks Modbus TCP directly.'],
                         ['type' => 'Label', 'caption' => '🔌 Eastron SDM120/SDM220/SDM230 (single-phase): confirmed on real hardware by a tester. Pure RS485 devices (Modbus address 1 by factory default) — via the connection path "Symbox gateway" or an RTU/TCP gateway. No total registers as on the SDM630: the active power is at register 12.'],
-                        ['type' => 'Label', 'caption' => '🧪 Experimental: Socomec Countis and MBS Professional 3-75 are derived from templates and not yet tested on real hardware — please compare the measured values with the device display. If values look implausible, the WordSwap or invert switch helps.'],
+                        ['type' => 'Label', 'caption' => '🧪 Experimental: Socomec Countis is derived from templates and not yet tested on real hardware — please compare the measured values with the device display. If values look implausible, the WordSwap or invert switch helps.'],
                         ['type' => 'Label', 'caption' => '🔌 Shelly Pro 3EM: Modbus TCP must be enabled on the device first (Settings → Modbus, port 502). Read via FC 0x04, float word-swapped (CDAB); wire addresses = documentation − 30000 (measurements from 1011, energy 1162/1164). Verified on a real device.'],
                         ['type' => 'Label', 'caption' => 'Tasmota (HTTP): for meters and plugs with Tasmota firmware (e.g. Nous A1T) and for an IR reading head on a meter (SML script). MeterHub asks the device over the local network and only reads. Confirmed on Nous sockets (with and without web password) and an IR reading head. Enter the device\'s IP address; the sensor is detected automatically (standard block ENERGY) — for an IR reading head enter the sensor and field names from your script. If the device has a web password, you enter it in the same panel (user "admin"). Shelly meters are not read this way: they have Modbus (Shelly Pro 3EM) and are available as their own meter type.'],
                         ['type' => 'Label', 'caption' => '🧪 Shelly (MQTT, experimental): for Shelly Gen2/Gen3/Pro that send to the MQTT server of Symcon. Needs the module "NRG-Stack MeterHub bridge (MQTT)" between the server and this instance. MeterHub only listens (nothing is published or switched); Shelly sends only changes, so values appear with the first message. Confirmed on a Shelly Plus Plug S; the other models are not yet tried on a real device — please compare with the device display. Older Gen1 devices are not supported this way.'],
@@ -5274,7 +5308,7 @@ The function is still set to "none" there — deliberately, because otherwise th
                         ['caption' => 'Phoenix Contact EEM-XM',  'value' => 'phoenix_eemxm'],
                         ['caption' => 'Carlo Gavazzi EM24 / EM300 / ET340', 'value' => 'carlo_gavazzi_em'],
                         ['caption' => 'Socomec Countis (experimental)', 'value' => 'socomec_countis'],
-                        ['caption' => 'MBS Professional 3-75 (experimental)', 'value' => 'mbs_professional'],
+                        ['caption' => 'MBS Professional 3-75', 'value' => 'mbs_professional'],
                         ['caption' => 'Shelly Pro 3EM', 'value' => 'shelly_pro3em'],
                         ['caption' => 'go-e Controller', 'value' => 'goe_controller'],
                         ['caption' => 'Tasmota (HTTP)', 'value' => 'tasmota'],

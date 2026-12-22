@@ -13,12 +13,12 @@ require_once __DIR__ . '/ref/harness.php';
  */
 
 /** Gateway-Client mit fester Registertabelle (Adresse => 16-Bit-Wert); fehlende Adressen antworten mit 0. */
-function mbsClient(array $regs, array &$requests, bool $silent = false): MHUB_ModbusGatewayClient
+function mbsClient(array $regs, array &$requests, bool $silent = false, array $failAt = []): MHUB_ModbusGatewayClient
 {
-    return new MHUB_ModbusGatewayClient(1, function (string $json) use ($regs, &$requests, $silent): string {
+    return new MHUB_ModbusGatewayClient(1, function (string $json) use ($regs, &$requests, $silent, $failAt): string {
         $req = json_decode($json, true);
         $requests[] = [$req['Function'], $req['Address'], $req['Quantity']];
-        if ($silent) { return ''; }
+        if ($silent || in_array($req['Address'], $failAt, true)) { return ''; }
         $data = '';
         for ($i = 0; $i < $req['Quantity']; $i++) { $data .= pack('n', $regs[$req['Address'] + $i] ?? 0); }
         return chr($req['Function']) . chr(strlen($data)) . $data;
@@ -31,13 +31,13 @@ function put(array &$regs, int $addr, int $value, int $words): void
         $regs[$addr + $i] = ($value >> (16 * ($words - 1 - $i))) & 0xFFFF;
     }
 }
-function run(array $regs, array $groups = []): array
+function run(array $regs, array $groups = [], array $failAt = []): array
 {
     $drv = new MHUB_MbsProfessionalDriver();
     $hub = new RefHub();
     $hub->groups = $groups;
     $req = [];
-    $mb = mbsClient($regs, $req);
+    $mb = mbsClient($regs, $req, false, $failAt);
     $fast = $drv->readFast($mb, $hub);
     $drv->readSlow($mb, $hub);
     $v = [];
@@ -98,6 +98,24 @@ $ok = $drv->readFast(mbsClient([], $req, true), $hub);
 check('Keine Antwort: readFast meldet false, „Verbindung“ false, nichts sonst geschrieben', $ok === false && ($hub->vars['connected'][1] ?? null) === false && count($hub->vars) === 1);
 $drv->readSlow(mbsClient([], $req, true), $hub);
 check('Keine Antwort: readSlow schreibt keine Energie', !isset($hub->vars['energy_import']) && !isset($hub->vars['energy_export']));
+
+echo "\n5) Strom und Wirkleistung je Phase (0.42.11)\n";
+$regs6 = $regs;
+put($regs6, 4521, 3900, 2); put($regs6, 4523, -1200, 2); put($regs6, 4525, 70000, 2);   // W, Leistung je Phase
+put($regs6, 4591, 17345, 2); put($regs6, 4593, -5200, 2); put($regs6, 4595, 70000, 2);  // mA, Strom je Phase
+$r = run($regs6);
+check('Wirkleistung je Phase: Vorzeichen und Werte über 16 Bit bleiben', near($r['vars']['p_l1'] ?? null, 3900) && near($r['vars']['p_l2'] ?? null, -1200) && near($r['vars']['p_l3'] ?? null, 70000), json_encode($r['vars']));
+check('Strom je Phase: mA werden zu A', near($r['vars']['i_l1'] ?? null, 17.345) && near($r['vars']['i_l2'] ?? null, -5.2) && near($r['vars']['i_l3'] ?? null, 70.0));
+check('Anfragen: 4521 und 4591 mit je 6 Registern', in_array('3/4521/6', $r['req'], true) && in_array('3/4591/6', $r['req'], true), implode(' ', $r['req']));
+$regs7 = $regs6; put($regs7, 4523, -2147483648, 2); put($regs7, 4591, -2147483648, 2);
+$r = run($regs7);
+check('„Nicht vorhanden“ je Phase: nur diese Phase bleibt ungeschrieben', !isset($r['vars']['p_l2']) && isset($r['vars']['p_l1'], $r['vars']['p_l3']) && !isset($r['vars']['i_l1']) && isset($r['vars']['i_l2'], $r['vars']['i_l3']));
+$r = run($regs6, ['GroupCurrentPhase' => false]);
+check('Gruppe „Strom je Phase“ aus: keine Ströme, keine Anfrage an 4591, Leistung je Phase bleibt', !isset($r['vars']['i_l1']) && !in_array('3/4591/6', $r['req'], true) && isset($r['vars']['p_l1']));
+$r = run($regs6, ['GroupPowerPhase' => false]);
+check('Gruppe „Wirkleistung je Phase“ aus: keine Phasenleistung, keine Anfrage an 4521, Ströme bleiben', !isset($r['vars']['p_l1']) && !in_array('3/4521/6', $r['req'], true) && isset($r['vars']['i_l1']));
+$r = run($regs6, [], [4591, 4521]);
+check('Antwortet nur der Phasenblock nicht: Lesen gilt, Verbindung gut, Gesamtwerte da, keine Phasenwerte', $r['fast'] === true && ($r['vars']['connected'] ?? null) === true && isset($r['vars']['power_total']) && !isset($r['vars']['i_l1']) && !isset($r['vars']['p_l1']));
 
 echo "\n" . ($fails === 0 ? "ALLE PRÜFUNGEN BESTANDEN\n" : "$fails PRÜFUNG(EN) FEHLGESCHLAGEN\n");
 exit($fails === 0 ? 0 : 1);

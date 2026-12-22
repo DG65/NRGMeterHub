@@ -45,6 +45,14 @@ $add('MBS: Leistung „nicht vorhanden“ wird geschrieben', '$power !== -214748
 $add('MBS: Spannung „nicht vorhanden“ geht in den Mittelwert', '!in_array(0x8000, $volts, true)', 'true', $M0);
 $add('MBS: Phasenspannung „nicht vorhanden“ wird geschrieben', 'if ($volts[$k] !== 0x8000) {', 'if (true) {', $M0);
 $add('MBS: Frequenz „nicht vorhanden“ wird geschrieben', '$f !== null && $mb->u16($f, 0) !== 0x8000', '$f !== null', $M0);
+// Strom und Wirkleistung je Phase (0.42.11)
+$add('MBS: Strom je Phase an falscher Adresse', '$this->readPhases($mb, $hub, 4591,', '$this->readPhases($mb, $hub, 4592,', $M0);
+$add('MBS: Leistung je Phase an falscher Adresse', '$this->readPhases($mb, $hub, 4521,', '$this->readPhases($mb, $hub, 4522,', $M0);
+$add('MBS: Strom in mA statt A', "['i_l1', 'i_l2', 'i_l3'], 0.001);", "['i_l1', 'i_l2', 'i_l3'], 1.0);", $M0);
+$add('MBS: Phasen nur ein Register weiter', '$raw = $mb->s32($r, 2 * $k);', '$raw = $mb->s32($r, $k);', $M0);
+$add('MBS: Phasenwert „nicht vorhanden“ wird geschrieben', 'if ($raw !== -2147483648) {', 'if (true) {', $M0);
+$add('MBS: Gruppe Strom je Phase wird ignoriert', "if (\$hub->GroupActive('GroupCurrentPhase')) {\n            \$this->readPhases", "if (true) {\n            \$this->readPhases", $M0);
+$add('MBS: Gruppe Leistung je Phase wird ignoriert', "if (\$hub->GroupActive('GroupPowerPhase')) {\n            \$this->readPhases", "if (true) {\n            \$this->readPhases", $M0);
 // Statuszeile 104 (0.42.10): Grund „ausgeschaltet“ gegen „nicht eingestellt“
 $add('Status 104: ausgeschaltet und nicht eingestellt vertauscht', "return !\$this->ReadPropertyBoolean('Active')\n            ? 'Communication is switched off.", "return \$this->ReadPropertyBoolean('Active')\n            ? 'Communication is switched off.", $M0);
 $add('Status 104: folgt nicht dem gespeicherten Stand (immer „Verbindung einstellen“)', "return !\$this->ReadPropertyBoolean('Active')\n            ? 'Communication is switched off.", "return false\n            ? 'Communication is switched off.", $M0);
