@@ -79,6 +79,10 @@ $ta = 'test-ref-applychanges.php';
 $am = function (string $name, string $find, string $replace) use (&$mutations, $ta) {
     $mutations[] = ['apply', $name, $ta, fn($s) => mutateMethod($s, 'ApplyChanges', '/' . preg_quote($find, '/') . '/', str_replace('$', '\$', $replace))];
 };
+// Die Frage „Verbindung vollständig?“ liegt seit 0.42.10 in ConnectionConfigured().
+$cc = function (string $name, string $find, string $replace) use (&$mutations, $ta) {
+    $mutations[] = ['apply', $name, $ta, fn($s) => mutateMethod($s, 'ConnectionConfigured', '/' . preg_quote($find, '/') . '/', str_replace('$', '\$', $replace))];
+};
 // Der Rückfallweg liegt seit 0.42.5 in WriteFailsafeOnDeactivate() (mit Schreibschalter).
 $fm = function (string $name, string $find, string $replace) use (&$mutations, $ta) {
     $mutations[] = ['apply', $name, $ta, fn($s) => mutateMethod($s, 'WriteFailsafeOnDeactivate', '/' . preg_quote($find, '/') . '/', str_replace('$', '\$', $replace))];
@@ -91,10 +95,10 @@ $am('Deaktiviert: Status 104 wird nicht gesetzt', '$this->SetStatus(104);', '$th
 $am('Deaktiviert: Schnell-Timer bleibt an', "\$this->SetTimerInterval('FastTimer', 0);", ';');
 $am('Deaktiviert: Langsam-Timer bleibt an', "\$this->SetTimerInterval('SlowTimer', 0);", ';');
 $am('Aktiv-Bedingung: UND statt ODER', "!\$this->ReadPropertyBoolean('Active') || !\$ready", "!\$this->ReadPropertyBoolean('Active') && !\$ready");
-$am('Cloud: Token-Prüfung umgekehrt', "\$this->ReadAttributeString('InexogyToken') !== ''", "\$this->ReadAttributeString('InexogyToken') === ''");
-$am('MQTT: Brücke wird nicht verlangt', "\$this->ReadPropertyInteger('MqttBridgeID') > 0 && trim", "\$this->ReadPropertyInteger('MqttBridgeID') >= 0 && trim");
-$am('Gateway: Brücke wird nicht verlangt', "\$this->ReadPropertyInteger('BridgeInstanceID') > 0", "\$this->ReadPropertyInteger('BridgeInstanceID') >= 0");
-$am('HTTP: Host wird nicht verlangt', "\$this->ReadPropertyString('Host') !== ''\n                    : (\$this->ReadPropertyString('ConnectionMode')", "true\n                    : (\$this->ReadPropertyString('ConnectionMode')");
+$cc('Cloud: Token-Prüfung umgekehrt', "return \$this->ReadAttributeString('InexogyToken') !== ''", "return \$this->ReadAttributeString('InexogyToken') === ''");
+$cc('MQTT: Brücke wird nicht verlangt', "return \$this->ReadPropertyInteger('MqttBridgeID') > 0 && trim", "return \$this->ReadPropertyInteger('MqttBridgeID') >= 0 && trim");
+$cc('Gateway: Brücke wird nicht verlangt', "? \$this->ReadPropertyInteger('BridgeInstanceID') > 0", "? \$this->ReadPropertyInteger('BridgeInstanceID') >= 0");
+$cc('HTTP: Host wird nicht verlangt', "return \$this->ReadPropertyString('Host') !== '';\n        }\n        return", "return true;\n        }\n        return");
 $am('Schnell-Timer nimmt das langsame Intervall', "\$this->ReadPropertyInteger('IntervalFast') * 1000", "\$this->ReadPropertyInteger('IntervalSlow') * 1000");
 $am('Variablen werden nicht registriert', '$this->RegisterVariables();', ';');
 $am('PowerInvert: Idents werden nicht getauscht', '$this->SyncInvertLayout();', ';');

@@ -593,7 +593,9 @@ immer und wird nie still ersetzt; ohne Auswahl nur dann automatisch, wenn GENAU 
 (Modul-Präfix `SEC`) Eintrag und Feld mit Inhalt hat — bei mehreren ⚠️ statt Raten; Checkbox
 `SecretsEnabled` schaltet ab. Geprüft: Prüfstand 54i/54l/54m, drei Mutationen (Raten,
 Abschalter, Auswahl ignoriert) schlagen an. Die Instanz-Typprüfung läuft über das Modul-Präfix,
-nicht über eine fest eingetragene GUID. (6) `NoteInexogyAuth(true)` stößt die
+nicht über eine fest eingetragene GUID. (6) `NoteInexogyAuth(true)` meldet erst, wenn seit der ersten Ablehnung
+5 Minuten lang keine Abfrage gelungen ist (0.42.12: Inexogy lehnt vereinzelt gültige Token ab, gemessen 23.12.2026; andere Fehler
+setzen die Wartezeit nicht zurück, nur Erfolg, „Übernehmen“ oder eine Anmeldung). Danach stößt es die
 Automatik an; er wird je Abfragetakt und vom Nachtrag aufgerufen, der Abstand hält
 `MaybeAutoRelogin()` selbst ein. Prüfstand: `.tools/test-virtual.php` Block 54 (Handshake über
 `NewInexogyClient()` ersetzt, kein Netzzugriff).

@@ -2,6 +2,11 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.12 (2026-12-23)
+
+- **Behoben: Inexogy — ein einzelnes „HTTP 401“ löst keine Warnung und keine Neuanmeldung mehr aus.** Inexogy lehnt vereinzelt auch gültige Zugriffsschlüssel ab und nimmt sie Sekunden später wieder an. MeterHub meldet die Ablehnung jetzt erst, wenn 5 Minuten lang keine Abfrage mehr gelingt, und meldet sich auch erst dann aus dem Tresor neu an. Gemeldet im Forum (Beitrag 31).
+- **MBS Professional 3-75:** Die Werte je Phase sind an einem echten Gerät bestätigt (Forum, Beitrag 29).
+
 ## 0.42.11 (2026-12-22)
 
 - **Neu: MBS Professional 3-75 (EMU Professional 3/75 TCP) liefert Strom und Wirkleistung je Phase.** Zwei Gruppen wie bei den anderen Zählern („Strom je Phase“, „Wirkleistung je Phase“), beide ab Werk an und einzeln abschaltbar. Die Register stammen aus der EMU-Spezifikation „Modbus TCP“ V1.2 (Strom in mA, Leistung in W) und sind noch nicht an einem Gerät bestätigt; bitte mit der Anzeige des Zählers vergleichen. Ein Netzzähler meldet die Phasenströme damit auch an den Phasenwächter des EMS. Gewünscht im Forum (Beitrag 27).

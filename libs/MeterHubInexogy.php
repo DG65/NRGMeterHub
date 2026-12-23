@@ -325,6 +325,7 @@ trait MHUB_InexogyCloud
         $this->WriteAttributeString('InexogyToken',          $c->getToken());
         $this->WriteAttributeString('InexogyTokenSecret',    $c->getTokenSecret());
         $this->WriteAttributeBoolean('InexogyAuthRejected', false);
+        $this->SetBuffer('InexogyRejectedSince', '');
     }
 
     /** Inexogy (Cloud): angemeldet? Zähler-UID? letzte Abfrage? aktueller Wert samt Quelle. */
@@ -614,7 +615,7 @@ trait MHUB_InexogyCloud
                 if ($rejectedAuth) {
                     $this->NoteInexogyAuth(true);
                 }
-                $emptyChunks[] = date('d.m.Y', $chunkFrom) . '–' . date('d.m.Y', $chunkTo) . ' (' . $c->getLastError() . ($rejectedAuth ? MHUB_Text::t(' — access token rejected, please log in again under "Cloud access"') : '') . ')';
+                $emptyChunks[] = date('d.m.Y', $chunkFrom) . '–' . date('d.m.Y', $chunkTo) . ' (' . $c->getLastError() . ($rejectedAuth ? MHUB_Text::t(' — access token rejected (HTTP 401); if this keeps happening, log in again under "Cloud access"') : '') . ')';
                 $chunkFrom = $chunkTo;
                 continue;
             }

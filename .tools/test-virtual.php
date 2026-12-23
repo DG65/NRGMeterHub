@@ -2590,14 +2590,34 @@ unset($GLOBALS['INSTMOD'][9301], $GLOBALS['ATTR'][9200]['InexogyAutoReloginInfo'
 IPS_SetProperty(9200, 'SecretsInstanceID', 0);
 $GLOBALS['ATTR'][9200]['InexogyAuthRejected'] = false;
 $GLOBALS['INSTSTATUS'][9200] = 102;
-// NoteInexogyAuth(): schreibt nur bei Wechsel, protokolliert den Wechsel auf "abgelehnt"
+// NoteInexogyAuth(): meldet erst nach 5 Minuten ohne gelungene Abfrage (0.42.12), schreibt nur bei Wechsel
 $GLOBALS['LOGMSG'] = [];
+$flag = fn() => $GLOBALS['ATTR'][9200]['InexogyAuthRejected'] ?? null;
+$ago = fn(int $sec) => $hub47->SetBuffer('InexogyRejectedSince', (string)(time() - $sec));
 $hub47->NoteInexogyAuth(true);
-check('50b3: NoteInexogyAuth(true) setzt das Attribut und protokolliert einmal', ($GLOBALS['ATTR'][9200]['InexogyAuthRejected'] ?? null) === true && count($GLOBALS['LOGMSG']) === 1 && str_contains($GLOBALS['LOGMSG'][0], 'HTTP 401'), json_encode($GLOBALS['LOGMSG']));
+check('50b3: ein einzelnes 401 meldet nichts, merkt sich nur den Beginn', $flag() === false && count($GLOBALS['LOGMSG']) === 0 && abs(time() - (int)$hub47->GetBuffer('InexogyRejectedSince')) <= 2, $hub47->GetBuffer('InexogyRejectedSince'));
+$ago(290);
+$hub47->NoteInexogyAuth(true);
+check('50b3: nach 290 s noch keine Meldung', $flag() === false && count($GLOBALS['LOGMSG']) === 0);
+$hub47->NoteInexogyAuth(false);
+check('50b3: eine gelungene Abfrage setzt den Beginn zurück', $hub47->GetBuffer('InexogyRejectedSince') === '' && $flag() === false);
+$hub47->NoteInexogyAuth(true);
+check('50b3: danach zählt die Wartezeit von vorn', $flag() === false);
+$ago(300);
+$hub47->NoteInexogyAuth(true);
+check('50b3: nach 300 s ohne Erfolg: Attribut gesetzt, einmal protokolliert', $flag() === true && count($GLOBALS['LOGMSG']) === 1 && str_contains($GLOBALS['LOGMSG'][0], 'HTTP 401'), json_encode($GLOBALS['LOGMSG']));
 $hub47->NoteInexogyAuth(true);
 check('50b3: wiederholtes NoteInexogyAuth(true) protokolliert nicht erneut (kein Log-Fluten je Abfragetakt)', count($GLOBALS['LOGMSG']) === 1);
 $hub47->NoteInexogyAuth(false);
-check('50b3: NoteInexogyAuth(false) nimmt den Zustand zurück, ohne zu protokollieren', ($GLOBALS['ATTR'][9200]['InexogyAuthRejected'] ?? null) === false && count($GLOBALS['LOGMSG']) === 1);
+check('50b3: NoteInexogyAuth(false) nimmt den Zustand zurück, ohne zu protokollieren', $flag() === false && count($GLOBALS['LOGMSG']) === 1);
+// eigene Instanz: ApplyChanges() legt Variablen an, die die folgenden Formularprüfungen an 9200 nicht erwarten
+obj(9290, 1, 'Inexogy-Warten', 10);
+$wh = new MeterHub(9290);
+$wh->Create();
+IPS_SetProperty(9290, 'Meter', 'inexogy');
+$wh->SetBuffer('InexogyRejectedSince', (string)(time() - 1000));
+$wh->ApplyChanges();
+check('50b3: „Übernehmen" beginnt die Wartezeit neu', $wh->GetBuffer('InexogyRejectedSince') === '');
 unset($GLOBALS['ATTR'][9200]['InexogyToken']);
 IPS_SetProperty(9200, 'InexogyMeterID', '');
 
@@ -2774,28 +2794,31 @@ IPS_SetProperty(9300, 'Meter', 'inexogy');
 IPS_SetProperty(9300, 'InexogyEmail', '');
 $cool = new ReflectionMethod('MeterHub', 'AutoReloginCooldown');
 $secStatus = new ReflectionMethod('MeterHub', 'SecretsStatusLine');
+// Ablehnung, die schon länger als die Wartezeit anhält (die Wartezeit selbst prüft 50b3)
+$reject = function () use ($vh) { $vh->SetBuffer('InexogyRejectedSince', (string)(time() - 301)); $vh->NoteInexogyAuth(true); };
 
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54a: ohne Tresor wird bei 401 nicht automatisch angemeldet', $vh->handshakeCalls === 0 && ($GLOBALS['ATTR'][9300]['InexogyAuthRejected'] ?? null) === true);
 $vh->NoteInexogyAuth(false);
 
 IPS_SetProperty(9300, 'SecretsInstanceID', 9301);
 $GLOBALS['SEC'][9301]['Inexogy'] = json_encode(['User' => 'a@b.de', 'Pass' => $PW54]);
 $GLOBALS['LOGMSG'] = [];
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54b: mit Tresor wird bei 401 genau einmal neu angemeldet, E-Mail ersatzweise aus dem Tresor', $vh->handshakeCalls === 1 && $vh->clientStub->seen === ['a@b.de', $PW54], json_encode([$vh->handshakeCalls, $vh->clientStub->seen === ['a@b.de', $PW54]]));
 check('54b: neue Tokens gespeichert, „abgelehnt" zurückgenommen, Fehlversuche 0, Zeitpunkt gemerkt', ($GLOBALS['ATTR'][9300]['InexogyToken'] ?? '') === 'tok2' && ($GLOBALS['ATTR'][9300]['InexogyTokenSecret'] ?? '') === 'ts2' && ($GLOBALS['ATTR'][9300]['InexogyAuthRejected'] ?? null) === false && $vh->ReadAttributeInteger('InexogyAutoReloginFails') === 0 && $vh->ReadAttributeInteger('InexogyAutoReloginLastTs') > 0);
+check('54b: nach der Anmeldung beginnt die Wartezeit neu', $vh->GetBuffer('InexogyRejectedSince') === '');
 check('54b: Kurzbericht „erfolgreich", Protokollzeile ohne Passwort', str_contains($vh->ReadAttributeString('InexogyAutoReloginInfo'), 'erfolgreich') && count(array_filter($GLOBALS['LOGMSG'], fn($m) => str_contains($m, 'Automatisch bei Inexogy neu angemeldet'))) === 1);
 $leak = json_encode([$GLOBALS['LOGMSG'], $GLOBALS['ATTR'][9300], $GLOBALS['FORMFIELDS']], JSON_UNESCAPED_UNICODE);
 check('54c: das Passwort taucht in keinem Protokoll, Attribut oder Formularfeld auf', !str_contains($leak, $PW54));
 
 $vh->NoteInexogyAuth(false);
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54d: innerhalb der Wartezeit kein zweiter Versuch (Abstand ≥ 15 Minuten)', $vh->handshakeCalls === 1);
 $GLOBALS['ATTR'][9300]['InexogyAutoReloginLastTs'] = 0;
 $vh->clientStub->failAt = 3;
 $GLOBALS['LOGMSG'] = [];
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54e: scheitert die Anmeldung, bleiben die alten Tokens, ein Fehlversuch wird gezählt, der Bericht sagt warum', $vh->handshakeCalls === 2 && ($GLOBALS['ATTR'][9300]['InexogyToken'] ?? '') === 'tok2' && $vh->ReadAttributeInteger('InexogyAutoReloginFails') === 1 && str_contains($vh->ReadAttributeString('InexogyAutoReloginInfo'), 'Schritt 3/4'), $vh->ReadAttributeString('InexogyAutoReloginInfo'));
 check('54e: auch ein Fehlversuch verrät das Passwort nicht', !str_contains(json_encode([$GLOBALS['LOGMSG'], $GLOBALS['ATTR'][9300]], JSON_UNESCAPED_UNICODE), $PW54));
 check('54f: Wartezeit wächst bei Fehlversuchen (900 s, 1800 s, … Obergrenze 6 h)', (function () use ($cool, $vh) {
@@ -2809,11 +2832,11 @@ check('54f: Wartezeit wächst bei Fehlversuchen (900 s, 1800 s, … Obergrenze 6
 $before = $vh->handshakeCalls;
 $GLOBALS['ATTR'][9300]['InexogyAutoReloginLastTs'] = 0;
 $GLOBALS['SEC'][9301] = [];
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54g: Eintrag fehlt im Tresor → kein Anmeldeversuch bei Inexogy, Grund im Bericht', $vh->handshakeCalls === $before && str_contains($vh->ReadAttributeString('InexogyAutoReloginInfo'), 'nicht gefunden'), $vh->ReadAttributeString('InexogyAutoReloginInfo'));
 $GLOBALS['ATTR'][9300]['InexogyAutoReloginLastTs'] = 0;
 $GLOBALS['SEC'][9301]['Inexogy'] = json_encode(['User' => 'a@b.de']);
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54h: Feld fehlt im Eintrag → Bericht nennt die vorhandenen Felder', $vh->handshakeCalls === $before && str_contains($vh->ReadAttributeString('InexogyAutoReloginInfo'), 'fehlt') && str_contains($vh->ReadAttributeString('InexogyAutoReloginInfo'), 'User'), $vh->ReadAttributeString('InexogyAutoReloginInfo'));
 
 // Statuszeile der Tresor-Anbindung, alle Zustände
@@ -2851,17 +2874,17 @@ $GLOBALS['ATTR'][9300]['InexogyAutoReloginLastTs'] = 0;
 $vh->clientStub->failAt = 0;
 $callsA = $vh->handshakeCalls;
 $vh->NoteInexogyAuth(false);
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54l: zwei Tresore → keine automatische Anmeldung (kein Raten)', $vh->handshakeCalls === $callsA);
 unset($GLOBALS['INSTMOD'][9302], $GLOBALS['SEC'][9302]);
 $GLOBALS['ATTR'][9300]['InexogyAutoReloginLastTs'] = 0;
 $vh->NoteInexogyAuth(false);
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54l: ohne Auswahl, genau ein Tresor mit Passwort → meldet sich automatisch neu an (selbst erkannt)', $vh->handshakeCalls === $callsA + 1 && ($GLOBALS['ATTR'][9300]['InexogyAuthRejected'] ?? null) === false && $vh->clientStub->seen === ['a@b.de', $PW54]);
 IPS_SetProperty(9300, 'SecretsEnabled', false);
 $GLOBALS['ATTR'][9300]['InexogyAutoReloginLastTs'] = 0;
 $vh->NoteInexogyAuth(false);
-$vh->NoteInexogyAuth(true);
+$reject();
 check('54m: Tresor-Nutzung abgeschaltet → keine automatische Anmeldung, auch wenn ein Tresor da wäre', $vh->handshakeCalls === $callsA + 1);
 IPS_SetProperty(9300, 'SecretsEnabled', true);
 $vh->NoteInexogyAuth(false);

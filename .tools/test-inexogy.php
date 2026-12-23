@@ -156,7 +156,7 @@ $cs500->values = null;
 $cs500->httpCode = 500;
 $hub500 = new HubStub([]);
 $drv->readFast($cs500, $hub500);
-check('anderer Fehler (500) → NoteInexogyAuth(false), kein „abgelehnt"', $hub500->authRejected === [false], json_encode($hub500->authRejected));
+check('anderer Fehler (500) → keine Meldung: weder „abgelehnt" noch Erfolg (Wartezeit läuft weiter)', $hub500->authRejected === [], json_encode($hub500->authRejected));
 $hubOk = new HubStub([]);
 $drv->readFast($cs, $hubOk);
 check('erfolgreiche Abfrage → NoteInexogyAuth(false) (hebt ein früheres „abgelehnt" wieder auf)', $hubOk->authRejected === [false], json_encode($hubOk->authRejected));

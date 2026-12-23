@@ -1733,7 +1733,7 @@ class MHUB_SocomecCountisDriver implements MHUB_MeterDriverInterface
 // Wirkenergie Bezug 4202 / Lieferung 4282 (**INT64**, Wh — vier Register!). Ein nicht vorhandener Wert steht als kleinster
 // Wert des Typs da (INT32: −2147483648). Die Unit-ID ignoriert das Modul.
 // Je Phase (seit 0.42.11): Wirkleistung 4522/4524/4526 (INT32, W), Strom 4592/4594/4596 (INT32, mA). Zählerstände, Leistung,
-// Spannung und Frequenz sind an einem echten Gerät bestätigt (Forum #25, 21.12.2026), die Phasenwerte noch nicht.
+// Spannung und Frequenz sind an einem echten Gerät bestätigt (Forum #25, 21.12.2026), die Phasenwerte ebenfalls (Forum #29, 22.12.2026).
 // Bis 0.42.8 las der Treiber die Energie als UInt32 und bekam dadurch nur die obere Hälfte des Werts: immer 0.
 // ---------------------------------------------------------------------------
 
@@ -2469,8 +2469,12 @@ class MHUB_InexogyDriver implements MHUB_MeterDriverInterface
             // 401 = Inexogy lehnt den gespeicherten Zugriffsschlüssel ab (laut
             // Inexogy-Doku läuft er irgendwann ab/wird ungültig, dann muss die
             // Anmeldung wiederholt werden) — vom reinen Netzwerk-/Serverfehler
-            // unterscheiden, damit das Formular das sagen kann.
-            $hub->NoteInexogyAuth($client->getLastHttpCode() === 401);
+            // unterscheiden, damit das Formular das sagen kann. Andere Fehler
+            // melden nichts: sie dürfen die Wartezeit bis zur 401-Meldung nicht
+            // zurücksetzen, das tut nur eine erfolgreiche Abfrage.
+            if ($client->getLastHttpCode() === 401) {
+                $hub->NoteInexogyAuth(true);
+            }
             return false;
         }
         $hub->NoteInexogyAuth(false);
@@ -4131,6 +4135,8 @@ class MeterHub extends IPSModule
     {
         parent::ApplyChanges();
 
+        // Nach einer Pause oder geänderten Zugangsdaten beginnt die Wartezeit bis zur 401-Meldung neu.
+        $this->SetBuffer('InexogyRejectedSince', '');
         $this->CreateProfiles();
         // Vor RegisterVariables(): die tauscht danach Namen/Positionen passend
         // zu den neuen Idents mit.
@@ -5827,15 +5833,37 @@ The function is still set to "none" there — deliberately, because otherwise th
         return MHUB_Text::t('🔗 Unit ID: %s (automatically from the ModBus gateway, property "DeviceID").', $unit);
     }
 
+    /** So lange darf Inexogy ablehnen, ohne dass eine Abfrage gelingt, bis MeterHub es meldet und sich neu anmeldet. */
+    private const INEXOGY_REJECT_HOLD_SEC = 300;
+
     /**
-     * Vom Inexogy-Treiber nach jeder Abfrage aufgerufen: lehnt Inexogy den
-     * gespeicherten Zugriffsschlüssel ab (HTTP 401)? Schreibt nur bei einem
+     * Vom Inexogy-Treiber nach einer gelungenen (false) oder mit HTTP 401
+     * abgelehnten Abfrage (true) aufgerufen. Ein einzelnes 401 heißt nicht,
+     * dass der Zugriffsschlüssel ungültig ist: am 23.12.2026 nahm Inexogy
+     * denselben Schlüssel sechs Sekunden später wieder an. Gemeldet wird
+     * deshalb erst, wenn seit der ersten Ablehnung INEXOGY_REJECT_HOLD_SEC
+     * lang keine Abfrage gelungen ist. Schreibt das Attribut nur bei einem
      * Wechsel (kein Attribut-Schreiben je Abfragetakt) und protokolliert den
      * Wechsel auf „abgelehnt" einmal im Systemprotokoll.
      */
     public function NoteInexogyAuth(bool $rejected)
     {
-        if ($this->ReadAttributeBoolean('InexogyAuthRejected') !== $rejected) {
+        $flagged = $this->ReadAttributeBoolean('InexogyAuthRejected');
+        if (!$rejected) {
+            if ($this->GetBuffer('InexogyRejectedSince') !== '') {
+                $this->SetBuffer('InexogyRejectedSince', '');
+            }
+        } elseif (!$flagged) {
+            $since = (int)$this->GetBuffer('InexogyRejectedSince');
+            if ($since <= 0) {
+                $since = time();
+                $this->SetBuffer('InexogyRejectedSince', (string)$since);
+            }
+            if (time() - $since < self::INEXOGY_REJECT_HOLD_SEC) {
+                return;
+            }
+        }
+        if ($flagged !== $rejected) {
             $this->WriteAttributeBoolean('InexogyAuthRejected', $rejected);
             if ($rejected) {
                 $this->LogMessage($this->SecretsConfigured()

@@ -59,7 +59,7 @@
             " flipped. Backup: %s": " gedreht. Sicherung: %s",
             " month(s)": " Monat(e)",
             " would be flipped.": " würde gedreht.",
-            " — access token rejected, please log in again under \"Cloud access\"": " — Zugriffsschlüssel abgelehnt, bitte unter „Cloud-Zugang\" neu anmelden",
+            " — access token rejected (HTTP 401); if this keeps happening, log in again under \"Cloud access\"": " — Zugriffsschlüssel abgelehnt (HTTP 401); passiert das wiederholt, unter „Cloud-Zugang\" neu anmelden",
             " — all fine.": " — in Ordnung.",
             " — extends to today and stays: first look at the direction check at the switch \"Import/feed-in swapped\".": " — reicht bis heute und bleibt: zuerst die Richtungsprüfung beim Schalter „Bezug/Einspeisung vertauscht\" ansehen.",
             " — last attempt: %s": " — letzter Versuch: %s",
