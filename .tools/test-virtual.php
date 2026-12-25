@@ -3654,5 +3654,137 @@ $l = $log69();
 check('69h: Wiederkehr: eine Meldung', str_contains($l, 'Zähler Keller') && str_contains($l, 'keinen Fehler') && count($GLOBALS['LOGMSG']) === 1, $l);
 check('69i: danach wieder still', $log69() === '');
 
+// Privat 20.12.2026 (Fund Archiv-Doktor): „Licht WC“ meldete einmal 4198522 statt 42,18 kWh. Der Schutz nahm den Sprung sofort an, hielt
+// die Rückkehr 6 Stunden später für einen Zählertausch, und zwei verschachtelte virtuelle Zähler standen für immer 4,2 Mio. kWh zu hoch.
+echo "\n70) Unplausibler Sprung nach oben und „neu aus den Mitgliedern setzen“ (0.42.13)\n";
+$g70 = new ReflectionMethod('MeterHubVirtual', 'MemberGuardStep');
+$s70 = fn(?array $st, float $raw, int $now, int $upd = 0, float $min = 100.0) => $g70->invoke(null, $st, $raw, $now, $upd, $min);
+$base70 = ['a' => 42.18, 'o' => 0.0, 't' => 0];
+[$v, $st, $e] = $s70($base70, 4198522.0, 1000, 900);
+check('70a: Fehlwert wird zurückgehalten', $v === 42.18 && $e === 'jump' && $st === ['a' => 42.18, 'o' => 0.0, 't' => 0, 'j' => 1000, 'u' => 900], json_encode([$v, $st, $e]));
+[$v2, $st2, $e2] = $s70($st, 4198522.0, 1000 + 21600, 900);
+check('70b: 6 Stunden ohne neue Meldung des Zählers: weiter zurückgehalten', $v2 === 42.18 && $e2 === 'jumphold' && $st2 === $st, json_encode([$v2, $e2]));
+[$v3, , $e3] = $s70($st, 4198522.0, 1000 + 21599, 5000);
+check('70c: neue Meldung, aber eine Sekunde zu früh: zurückgehalten', $v3 === 42.18 && $e3 === 'jumphold');
+[$v4, $st4, $e4] = $s70($st, 4198522.0, 1000 + 21600, 901);
+check('70d: neue Meldung nach 6 Stunden, immer noch hoch: zählt, ohne Ausgleich', $v4 === 4198522.0 && $e4 === 'jumpaccept' && $st4 === ['a' => 4198522.0, 'o' => 0.0, 't' => 0]);
+[$v5, $st5, $e5] = $s70($st, 42.18, 1000 + 2280, 3000);
+check('70e: Zähler wieder beim alten Stand: Fehlwert verworfen und vergessen', $v5 === 42.18 && $e5 === 'discard' && $st5 === $base70, json_encode([$v5, $st5, $e5]));
+[$v6, $st6, $e6] = $s70($st, 10.0, 1500, 3000);
+check('70f: Zähler fällt danach sogar darunter: Sprung vergessen, Rückschrittschutz greift', $v6 === 42.18 && $e6 === 'hold' && !isset($st6['j']) && $st6['t'] === 1500);
+[, $st7, $e7] = $s70(['a' => 42.18, 'o' => 0.0, 't' => 500], 4198522.0, 1000, 900);
+check('70g: Sprung nach einer „niedriger“-Zeit: diese wird gelöscht', $e7 === 'jump' && $st7['t'] === 0);
+check('70h: genau 100 kWh gelten sofort', $s70(['a' => 50.0, 'o' => 0.0, 't' => 0], 150.0, 1)[2] === '');
+check('70i: mehr als 100 kWh und mehr als 1 %: zurückgehalten', $s70(['a' => 50.0, 'o' => 0.0, 't' => 0], 150.5, 1)[2] === 'jump');
+check('70j: großer Zähler, mehr als 100 kWh, aber genau 1 %: gilt sofort', $s70(['a' => 100000.0, 'o' => 0.0, 't' => 0], 101000.0, 1)[2] === '');
+check('70k: großer Zähler, mehr als 1 %: zurückgehalten', $s70(['a' => 100000.0, 'o' => 0.0, 't' => 0], 101001.0, 1)[2] === 'jump');
+check('70l: negativer Stand zählt mit seinem Betrag', $s70(['a' => -35000.0, 'o' => 0.0, 't' => 0], -34800.0, 1)[2] === '' && $s70(['a' => -35000.0, 'o' => 0.0, 't' => 0], -30000.0, 1)[2] === 'jump');
+[$z1, $zst, $ze] = $s70(['a' => 0.0, 'o' => 0.0, 't' => 0], 40000.0, 1000, 900);
+check('70m: vom Stand 0 aus: erst zurückgehalten …', $z1 === 0.0 && $ze === 'jump' && $s70($zst, 40000.0, 1001, 900)[2] === 'jumphold');
+[$z2, , $ze2] = $s70($zst, 40000.0, 1060, 960);
+check('70n: … bei der nächsten Meldung gültig, ohne 6 Stunden', $z2 === 40000.0 && $ze2 === 'jumpaccept');
+check('70o: Ausgleich bleibt beim zurückgehaltenen Sprung erhalten', $s70(['a' => 10.0, 'o' => 7.0, 't' => 0], 5000.0, 1)[0] === 17.0);
+
+$G70 = '{ADF18291-2E60-4354-92F5-B96863C127C8}';
+$stamp70 = time();
+$put70 = function (int $vid, float $val) use (&$stamp70) { SetValueFloat($vid, $val); $GLOBALS['VAR'][$vid]['VariableUpdated'] = ++$stamp70; };
+vari(9700, 'Licht WC', 10, '', '', 42.18);
+vari(9701, 'Licht Küche', 10, '', '', 188.43);
+vari(9702, 'Licht OG', 10, '', '', 134.6);
+$mk70 = function (string $name, array $vids) use ($G70) {
+    $id = IPS_CreateInstance($G70);
+    obj($id, 1, $name, 10);
+    IPS_SetProperty($id, 'Nodes', json_encode(array_map(fn($v) => ['Name' => 'm' . $v, 'Factor' => 100, 'PowerID' => 0, 'EnergyImportID' => $v, 'EnergyExportID' => 0], $vids)));
+    IPS_ApplyChanges($id);
+    return $id;
+};
+$eg = $mk70('EG-70', [9700, 9701]);
+$GLOBALS['MODOBJ'][$eg]->Recalc();
+$egOut = (int)IPS_GetObjectIDByIdent('energy_import', $eg);
+$ges = $mk70('Licht Gesamt-70', [$egOut, 9702]);
+$mEg = $GLOBALS['MODOBJ'][$eg];
+$mGes = $GLOBALS['MODOBJ'][$ges];
+$gesOut = (int)IPS_GetObjectIDByIdent('energy_import', $ges);
+$run70 = function () use ($mEg, $mGes) { $GLOBALS['LOGMSG'] = []; $mEg->Recalc(); $mGes->Recalc(); return implode(' | ', $GLOBALS['LOGMSG']); };
+$run70();
+$put70(9700, 4198522.0);
+$l = $run70();
+check('70p: Fehlwert kommt in keiner der beiden Summen an', abs(GetValue($egOut) - 230.61) < 1e-6 && abs(GetValue($gesOut) - 365.21) < 1e-6, GetValue($egOut) . ' / ' . GetValue($gesOut));
+check('70q: eine Warnung im Protokoll nennt den Sprung', str_contains($l, 'unplausibler Sprung') && str_contains($l, 'Licht WC') && count($GLOBALS['LOGMSG']) === 1, $l);
+check('70r: im nächsten Takt keine zweite Meldung', $run70() === '');
+$put70(9700, 42.27);
+$l = $run70();
+check('70s: Rückkehr: Fehlwert verworfen, Summen zählen normal weiter', str_contains($l, 'verworfen') && abs(GetValue($egOut) - 230.70) < 1e-6 && abs(GetValue($gesOut) - 365.30) < 1e-6, $l . ' / ' . GetValue($egOut));
+
+// Echter großer Sprung: nach 6 Stunden und einer neuen Meldung zählt er
+$put70(9700, 5042.27);
+$run70();
+$g = json_decode($mEg->ReadAttributeString('MemberGuard'), true);
+$g['9700']['j'] -= 21600;
+$mEg->WriteAttributeString('MemberGuard', json_encode($g));
+$run70();
+check('70t: ohne neue Meldung bleibt er auch nach 6 Stunden zurückgehalten', abs(GetValue($egOut) - 230.70) < 1e-6, (string)GetValue($egOut));
+$put70(9700, 5042.30);
+$l = $run70();
+check('70u: mit neuer Meldung zählt er', str_contains($l, 'zählt jetzt') && abs(GetValue($egOut) - 5230.73) < 1e-6, $l . ' / ' . GetValue($egOut));
+$put70(9700, 42.27);
+
+// Zustand wie auf Privat: Differenz steckt als Ausgleich im Unter-Zähler und im Stand darüber
+$off = 4198479.82;
+$mEg->WriteAttributeString('MemberGuard', json_encode(['9700' => ['a' => 42.27, 'o' => $off, 't' => 0]]));
+SetValueFloat($egOut, 230.70 + $off);
+$mGes->WriteAttributeString('MemberGuard', json_encode([(string)$egOut => ['a' => 230.70 + $off, 'o' => 0.0, 't' => 0]]));
+SetValueFloat($gesOut, 365.30 + $off);
+$run70();
+check('70v: ohne Knopf bleibt beides falsch', GetValue($egOut) > 4.0e6 && GetValue($gesOut) > 4.0e6);
+$msg = $mEg->ResetEnergyTotals();
+check('70w: Knopf am Unter-Zähler setzt ihn auf die Summe seiner Mitglieder', abs(GetValue($egOut) - 230.70) < 1e-6, (string)GetValue($egOut));
+check('70x: Meldung nennt alt, neu und den Zähler darüber', str_contains($msg, '→') && str_contains($msg, '230,700') && str_contains($msg, 'Licht Gesamt-70'), $msg);
+$mGes->Recalc();
+check('70y: der Zähler darüber hält noch den alten Stand', GetValue($gesOut) > 4.0e6);
+$msg = $mGes->ResetEnergyTotals();
+check('70z: nach seinem Knopf stimmt auch er; niemand verwendet ihn', abs(GetValue($gesOut) - 365.30) < 1e-6 && !str_contains($msg, 'verwenden'), GetValue($gesOut) . ' / ' . $msg);
+$run70();
+check('70z2: bleibt danach richtig', abs(GetValue($egOut) - 230.70) < 1e-6 && abs(GetValue($gesOut) - 365.30) < 1e-6);
+$put70(9700, 43.27);
+$run70();
+check('70z3: und zählt weiter', abs(GetValue($egOut) - 231.70) < 1e-6 && abs(GetValue($gesOut) - 366.30) < 1e-6, GetValue($egOut) . ' / ' . GetValue($gesOut));
+
+// Schutz aus: gemerkter Stand wird vergessen
+$mEg->WriteAttributeString('MemberGuard', json_encode(['9700' => ['a' => 43.27, 'o' => $off, 't' => 0]]));
+IPS_SetProperty($eg, 'MemberCounterGuard', false);
+$mEg->Recalc();
+check('70z4: abgeschalteter Schutz vergisst den gemerkten Ausgleich', $mEg->ReadAttributeString('MemberGuard') === '{}', $mEg->ReadAttributeString('MemberGuard'));
+IPS_SetProperty($eg, 'MemberCounterGuard', true);
+$mEg->Recalc();
+check('70z5: Wiedereinschalten bringt ihn nicht zurück', abs(GetValue($egOut) - 231.70) < 1e-6, (string)GetValue($egOut));
+
+// Fehlt ein Mitglied, passiert nichts
+$mEg->WriteAttributeString('MemberGuard', '{"x":1}');
+$var9701 = $GLOBALS['VAR'][9701];
+unset($GLOBALS['VAR'][9701]);
+$msg = $mEg->ResetEnergyTotals();
+check('70z6: fehlendes Mitglied: nichts geändert, Stand und Zustand bleiben', str_contains($msg, 'Nichts geändert') && str_contains($msg, 'Zeile 2') && abs(GetValue($egOut) - 231.70) < 1e-6 && $mEg->ReadAttributeString('MemberGuard') === '{"x":1}', $msg);
+$GLOBALS['VAR'][9701] = $var9701;
+IPS_SetProperty($eg, 'Active', false);
+$msg = $mEg->ResetEnergyTotals();
+check('70z7: deaktivierte Instanz: nichts geändert', str_contains($msg, 'deaktiviert') && $mEg->ReadAttributeString('MemberGuard') === '{"x":1}', $msg);
+IPS_SetProperty($eg, 'Active', true);
+
+// Zähler in Wh: die Grenze gilt in seiner Einheit
+$GLOBALS['PROFILES']['T.Wh70'] = ['Suffix' => ' Wh', 'Digits' => 0];
+vari(9703, 'Zähler in Wh', 10, '', 'T.Wh70', 50000.0);
+$wh = $mk70('Wh-70', [9703]);
+$mWh = $GLOBALS['MODOBJ'][$wh];
+$mWh->Recalc();
+$put70(9703, 90000.0); $mWh->Recalc();
+$whOut = (int)IPS_GetObjectIDByIdent('energy_import', $wh);
+check('70z8: 40 000 Wh sind nur 40 kWh und gelten sofort', abs(GetValue($whOut) - 90000.0) < 1e-6, (string)GetValue($whOut));
+$put70(9703, 200000.0); $mWh->Recalc();
+check('70z9: 110 000 Wh in einem Schritt werden zurückgehalten', abs(GetValue($whOut) - 90000.0) < 1e-6, (string)GetValue($whOut));
+
+$formText70 = json_encode(json_decode($mEg->GetConfigurationForm(), true), JSON_UNESCAPED_UNICODE);
+check('70z10: das Formular hat den Knopf mit Rückfrage', str_contains($formText70, 'MHUBV_ResetEnergyTotals') && str_contains($formText70, 'Zählerstände auf die aktuelle Summe'));
+
 echo "\n" . ($fails === 0 ? "ALLE PRÜFUNGEN BESTANDEN\n" : "$fails PRÜFUNG(EN) FEHLGESCHLAGEN\n");
 exit($fails === 0 ? 0 : 1);

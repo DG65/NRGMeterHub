@@ -442,6 +442,17 @@ for 6 hours without interruption, the meter counts as replaced and the total con
 those hours is lost. The protection applies to import and feed-in only, never to power. You can switch it off in the panel
 "Calculation", for example for a member that deliberately restarts (a daily counter).
 
+**Protection against implausible jumps (since 0.42.13).** If a member suddenly reports more than 100 kWh **and** more than 1 %
+above its last reading, the value is held back. It only counts once the meter has reported again, the reading is still that
+high and 6 hours have passed; starting from a reading of 0, the next report is enough. If the value falls back before, it was
+a faulty value and is discarded. A genuine large jump therefore only arrives later. The switch is the same as for the
+protection against readings running backwards.
+
+**Correcting a wrong meter reading (since 0.42.13).** If a total is already wrong, the button "Set import and feed-in to the
+current sum of the members" (panel "Calculation", with confirmation) sets the readings to the current sum of the members and
+discards held values and offsets. Virtual meters that use this one need the same button afterwards; the message names them.
+Values already in the archive are not changed by the button.
+
 In a grown installation the search quickly finds three-digit numbers of data points. Four
 **filters** narrow it down — search area (only below an object), name component, "only devices
 with an energy meter" (hides switches that merely report the instantaneous power) and "only

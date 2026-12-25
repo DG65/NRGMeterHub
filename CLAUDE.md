@@ -1891,6 +1891,19 @@ Mutationsprobe: Zusammenführen durch Ersetzen → zwei Prüfungen schlagen an.
 
 **Archiv-Neuaggregation:** `SetArchive()` (MeterHub und MeterHubVirtual) setzt den Aggregationstyp bei jedem „Übernehmen“; nur wenn er sich dadurch **ändert**, ruft es `ReAggregate()` (Warteschlange gegen die Sperre „Eine andere Aggregation wird aktuell durchgeführt“; seit 0.40.0 in `MHUB_SharedInstance`, Attribut `ReAggQueue` in beiden Modulen). Die Warteschlange arbeitet MeterHub in `ReadSlow()`, MeterHubVirtual in `Recalc()` ab. Prüfung: `test-virtual.php` 2a bis 2e, Mutationsproben in `mutate-shared.php`.
 
+## Sprung nach oben und „neu aus den Mitgliedern setzen“ (0.42.13, 25.12.2026)
+
+**Auslöser (Archiv-Doktor, Privat):** „Licht WC“ (#40083) meldete am 20.12. einmal 4198522 statt 42,18 kWh. `MemberGuardStep()` nahm jeden höheren
+Wert sofort an, wertete die Rückkehr nach 6 h als Zählertausch und schrieb die Differenz über den Ausgleich `o` in zwei verschachtelten virtuellen
+Zählern fest. **Regel:** Ein Anstieg > `MEMBER_JUMP_MIN_KWH` (100, in der Einheit des Mitglieds: Wh/MWh umgerechnet) UND > `MEMBER_JUMP_SHARE` (1 %)
+wird zurückgehalten (Zustand `j`, `u`), bis eine NEUE Meldung der Variable (`VariableUpdated` > `u`) nach 6 h immer noch so hoch ist; bei Stand 0
+genügt die neue Meldung (sonst fehlte ein frisch angelegtes Mitglied 6 h in der Summe). Zeit allein bestätigt nie — ein selten meldender Zähler würde
+den Fehlwert sonst durch Schweigen bestätigen. `ResetEnergyTotals()` (Knopf, Rückfrage) leert `MemberGuard` und `EnergyContinuity` und rechnet neu;
+bei fehlendem Mitglied passiert nichts. Verschachtelt: jeder Zähler darüber braucht den Knopf selbst (sein Rückschrittschutz hält sonst den alten
+Stand und würde ihn nach 6 h als Ausgleich festschreiben) — die Rückgabe nennt sie. Abgeschalteter Schutz leert `MemberGuard`. Prüfstand
+`test-virtual.php` Block 70, Proben „Sprung:“ in `mutate-shared.php`. **Offen:** echte Zähler (`CounterGuardStep()`) nehmen Sprünge nach oben weiter
+ungeprüft an.
+
 ## Monotone Ausgabe der Zählerstände im virtuellen Zähler (0.40.2, 18.11.2026)
 
 **Auslöser (Privat, „Hausverbrauch ohne Wallboxen“ #49585):** Der Tageswert der Archiv-Aggregation „Zähler“ war 16,93 kWh, der Zählerstand stieg aber nur um 8,92 kWh (Rohpunkte: 1.276 Anstiege = 16,9 kWh, 1.841 Rückgänge = −8,0 kWh). **Regel:** Symcons Aggregation „Zähler“ summiert nur Anstiege; eine Ausgabe, die wippt, wird um die Wippgröße zu hoch gezählt. Eine Differenz mehrerer Zähler (Haus − Abzüge) wippt von selbst, weil die Quellen zu verschiedenen Zeiten aktualisieren. `MeterHubVirtual::MonotoneStep()` (rein) hält deshalb den zuletzt ausgegebenen Stand, solange die neue Summe darunter liegt; **kein Zustand = nichts halten** (`$hadState` aus `EnergyContinuity`, sonst bliebe ein negativer Anfangsstand auf dem Ausgabewert 0 hängen). Reihenfolge in `Recalc()`: Rückschrittschutz je Mitglied → Summe → `ContinuityStep()` → `MonotoneStep()`. Nur Bezug/Einspeisung, nie die Leistung; Schalter `MonotoneOutput` (Standard an). **Nicht** nachträglich auf Archivwerte anwenden (Tages-/Monatswerte vor 0.40.2 bleiben zu hoch). Dieselbe Falle besteht überall, wo ein Zählerstand als Differenz oder Summe asynchron aktualisierter Quellen gebildet wird.

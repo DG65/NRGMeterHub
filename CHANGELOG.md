@@ -2,6 +2,12 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.13 (2026-12-25)
+
+- **Behoben (virtueller Zähler): Ein einzelner Fehlwert eines Mitglieds bleibt nicht mehr dauerhaft in der Summe.** Meldete ein Mitglied einmal einen viel zu hohen Zählerstand, nahm der virtuelle Zähler ihn sofort an; kam der richtige Wert zurück, galt das nach 6 Stunden als Zählertausch und die Differenz stand für immer in der Summe. Jetzt wird ein Sprung um mehr als 100 kWh und mehr als 1 % des Zählerstands zurückgehalten und zählt erst, wenn der Zähler erneut gemeldet hat, der Stand noch so hoch ist und 6 Stunden vergangen sind (vom Stand 0 aus genügt die nächste Meldung).
+- **Neu (virtueller Zähler): Knopf „Bezug und Einspeisung neu aus den Mitgliedern setzen“** im Panel „Berechnung“, mit Rückfrage. Er berichtigt einen bereits falschen Stand. Virtuelle Zähler, die diesen verwenden, werden in der Meldung genannt und brauchen denselben Knopf. Werte im Archiv bleiben unverändert.
+- **Behoben (virtueller Zähler):** Wer den Zählerschutz aus- und wieder einschaltet, bekommt keinen früher gemerkten Ausgleich mehr zurück.
+
 ## 0.42.12 (2026-12-23)
 
 - **Behoben: Inexogy — ein einzelnes „HTTP 401“ löst keine Warnung und keine Neuanmeldung mehr aus.** Inexogy lehnt vereinzelt auch gültige Zugriffsschlüssel ab und nimmt sie Sekunden später wieder an. MeterHub meldet die Ablehnung jetzt erst, wenn 5 Minuten lang keine Abfrage mehr gelingt, und meldet sich auch erst dann aus dem Tresor neu an. Gemeldet im Forum (Beitrag 31).

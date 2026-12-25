@@ -451,6 +451,17 @@ Stand 6 Stunden lang ununterbrochen niedriger, gilt der Zähler als getauscht, u
 Verbrauch dieser Stunden geht dabei verloren. Der Schutz gilt nur für Bezug und Einspeisung, nie für die Leistung. Im Panel
 „Berechnung“ lässt er sich abschalten, etwa für ein Mitglied, das absichtlich neu startet (ein Tageszähler).
 
+**Schutz vor unplausiblen Sprüngen (seit 0.42.13).** Meldet ein Mitglied auf einen Schlag mehr als 100 kWh **und** mehr als
+1 % über seinem letzten Stand, wird der Wert zurückgehalten. Er zählt erst, wenn der Zähler danach noch einmal gemeldet hat,
+der Stand immer noch so hoch ist und 6 Stunden vergangen sind; vom Stand 0 aus genügt die nächste Meldung. Fällt der Wert
+vorher zurück, war es ein Fehlwert und wird verworfen. Ein echter großer Sprung kommt damit nur später an. Der Schalter ist
+derselbe wie beim Rückschrittschutz.
+
+**Falschen Zählerstand berichtigen (seit 0.42.13).** Ist eine Summe schon falsch, setzt der Knopf „Bezug und Einspeisung neu
+aus den Mitgliedern setzen“ (Panel „Berechnung“, mit Rückfrage) die Stände auf die aktuelle Summe der Mitglieder und verwirft
+zurückgehaltene Werte und Ausgleiche. Virtuelle Zähler, die diesen verwenden, brauchen danach denselben Knopf; die Meldung
+nennt sie. Werte, die schon im Archiv stehen, ändert der Knopf nicht.
+
 In einer gewachsenen Installation findet der Suchlauf schnell dreistellig viele Datenpunkte.
 Vier **Filter** engen ihn ein — Suchbereich (nur unterhalb eines Objekts), Namensbestandteil,
 „nur Geräte mit Energiezähler" (blendet Schalter aus, die bloß die Momentanleistung melden) und

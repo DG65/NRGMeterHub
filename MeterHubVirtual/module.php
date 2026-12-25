@@ -125,7 +125,7 @@ class MeterHubVirtual extends IPSModule
     // Formular-Konvention des Verbunds (SUITE.md „Einheitliche Formular-
     // Optik", Referenz InverterHub). NEWS_VERSION korrespondiert mit dem
     // CHANGELOG-Eintrag, der den jeweiligen Sprung erklärt.
-    private const NEWS_VERSION = '0.40.2';
+    private const NEWS_VERSION = '0.42.13';
 
     public function Create()
     {
@@ -362,6 +362,7 @@ class MeterHubVirtual extends IPSModule
             'type' => 'ExpansionPanel', 'name' => 'NewsPanel', 'expanded' => true,
             'caption' => '🆕  New in this version',
             'items' => [
+                ['type' => 'Label', 'caption' => '• 🛡️ Fix: a single faulty value of a member (e.g. a plug that once reports millions of kWh) no longer ends up permanently in the total. A jump of more than 100 kWh and more than 1 % of the reading is held back and only counts if it is still there after 6 hours. If a total is already wrong, the new button "Set import and feed-in to the current sum of the members" in the panel "Calculation" corrects it.'],
                 ['type' => 'Label', 'caption' => '• 📈 Fix: import and feed-in no longer run backwards. A virtual meter that subtracts meters (e.g. house minus wallboxes) wobbled by a few Wh because the source meters update at different times; the archive aggregation "Counter" counted every drop a second time, so daily and monthly values came out far too high (e.g. 16.9 instead of 8.9 kWh). Now a lower result is held until it is exceeded again. Can be switched off in the panel "Calculation". Values already in the archive stay as they were.'],
                 ['type' => 'Label', 'caption' => '• 🛡️ New: protection against meter readings running backwards. If a member meter suddenly reports a lower reading (e.g. a Z-Wave plug that drops to 0 every hour), the last reading is held instead of counting the drop in the total; after 6 hours of staying lower it counts as a replaced meter and the total continues seamlessly. Previously such a member made the total and the archive jump up and down. Can be switched off in the panel "Calculation".'],
                 ['type' => 'Label', 'caption' => '• 🧭 New: assistant for virtual meters. In MeterHubVirtual the panel "Assistant" at the top guides you through combining meters into a group, calculating a remainder (e.g. household without the sub-meter of a tenant) or splitting a meter by shares. The buttons "Link as summand" and "Link as deduction (−100 %)" set the share for you, so you no longer change it in the table. The meters can come from any module (e.g. Homematic). You can also start it from any MeterHub meter, including Inexogy/Discovergy: panel "Virtual meter" of that meter.'],
@@ -2854,6 +2855,10 @@ The previous table is backed up. From now on: add, remove and reorder members in
         $guard = is_array($guard) ? $guard : [];
         $guardNew = [];
         $now = time();
+        // Abgeschalteter Schutz vergisst seinen Stand (0.42.13): sonst käme beim Wiedereinschalten ein alter Ausgleich zurück.
+        if (!$guardOn && $guard !== []) {
+            $this->WriteAttributeString('MemberGuard', '{}');
+        }
         foreach ($this->OutputDefs() as [$ident, , , $field]) {
             $sum = 0.0;
             $parts = [];
@@ -2863,12 +2868,15 @@ The previous table is backed up. From now on: add, remove and reorder members in
                     $value = (float)GetValue($vid);
                     if ($guardOn && $field !== 'power') {
                         $raw = $value;
-                        [$value, $gs, $ev] = self::MemberGuardStep($guard[(string)$vid] ?? null, $raw, $now);
+                        [$value, $gs, $ev] = self::MemberGuardStep($guard[(string)$vid] ?? null, $raw, $now, (int)(IPS_GetVariable($vid)['VariableUpdated'] ?? 0), $this->MemberJumpLimit($vid));
                         if ($gs !== null) {
                             $guardNew[(string)$vid] = $gs;
                         }
                         if ($ev === 'rebase') {
                             $this->LogMessage(MHUBV_Text::t('%s: meter reading stayed lower for %d hours (%s → %s) — accepted as a meter replacement, the total continues seamlessly.', IPS_GetName($vid), intdiv(self::MEMBER_RESET_HOLD_SEC, 3600), (float)($guard[(string)$vid]['a'] ?? 0.0), $raw), KL_WARNING);
+                        } elseif (in_array($ev, ['jump', 'jumpaccept', 'discard'], true) && (float)($guard[(string)$vid]['a'] ?? 0.0) !== 0.0) {
+                            // Vom Stand 0 aus (noch kein echter Wert) ist ein großer Sprung der Normalfall, keine Meldung.
+                            $this->LogMemberJump($vid, $ev, (float)$guard[(string)$vid]['a'], $raw);
                         } elseif ($ev === 'hold' && (int)($guard[(string)$vid]['t'] ?? 0) === 0) {
                             $this->SendDebug('Zählerschutz', IPS_GetName($vid) . ": Stand $raw liegt unter " . ($guard[(string)$vid]['a'] ?? '?') . ' — alter Stand wird gehalten', 0);
                         }
@@ -2937,6 +2945,9 @@ The previous table is backed up. From now on: add, remove and reorder members in
 
     // Wie lange der Stand eines Mitgliedszählers ununterbrochen niedriger bleiben muss, bevor er als Zählertausch gilt.
     private const MEMBER_RESET_HOLD_SEC = 21600;
+    // Ab wann ein Sprung nach oben nicht sofort gilt (0.42.13): mehr als so viele kWh UND mehr als dieser Anteil des Zählerstands.
+    private const MEMBER_JUMP_MIN_KWH = 100.0;
+    private const MEMBER_JUMP_SHARE = 0.01;
 
     /**
      * Rückschrittschutz für den Zählerstand eines Mitglieds (0.40.0, EMS-Fund 18.11.2026: ein Z-Wave-Zähler sprang jede Stunde von
@@ -2945,10 +2956,17 @@ The previous table is backed up. From now on: add, remove and reorder members in
      * Zähler MEMBER_RESET_HOLD_SEC lang ununterbrochen niedriger, gilt er als getauscht oder zurückgesetzt; dann läuft die Summe
      * nahtlos weiter (Ausgleich o), ohne Sprung. Der Verbrauch dieser Stunden geht dabei verloren, das ist der Preis, wenn man einen
      * echten Zählertausch nicht von einem Aussetzer unterscheiden kann. Frei von Symcon-Aufrufen (Prüfstand).
-     * Zustand: a = höchster angenommener Rohwert, o = Ausgleich, t = seit wann der Rohwert niedriger ist (0 = nicht niedriger).
-     * Rückgabe: [Wert für die Summe, neuer Zustand (null = keiner), Ereignis ('' | 'hold' | 'rebase')].
+     * Sprung nach oben (0.42.13, Privat 20.12.2026: eine Leuchte meldete einmal 4.198.522 statt 42,18 kWh, der Schutz hielt die
+     * Rückkehr 6 Stunden später für einen Zählertausch und schrieb die Differenz für immer fest): Ein Anstieg um mehr als $minJump
+     * UND mehr als MEMBER_JUMP_SHARE des Stands wird zunächst nicht übernommen. Er gilt erst, wenn der Zähler danach noch einmal
+     * gemeldet hat, immer noch so hoch ist und MEMBER_RESET_HOLD_SEC vergangen sind; vom Stand 0 aus (noch kein echter Wert)
+     * genügt die nächste Meldung. Fällt der Wert vorher zurück, war es ein Fehlwert und wird vergessen.
+     * Zustand: a = höchster angenommener Rohwert, o = Ausgleich, t = seit wann der Rohwert niedriger ist (0 = nicht niedriger),
+     * während eines unbestätigten Sprungs zusätzlich j = seit wann, u = VariableUpdated der ersten Sichtung.
+     * Rückgabe: [Wert für die Summe, neuer Zustand (null = keiner), Ereignis ('' | 'hold' | 'rebase' | 'jump' | 'jumphold' |
+     * 'jumpaccept' | 'discard')].
      */
-    private static function MemberGuardStep(?array $st, float $raw, int $now): array
+    private static function MemberGuardStep(?array $st, float $raw, int $now, int $updated = 0, float $minJump = self::MEMBER_JUMP_MIN_KWH): array
     {
         if ($st === null || !isset($st['a'])) {
             return is_finite($raw) ? [$raw, ['a' => $raw, 'o' => 0.0, 't' => 0], ''] : [$raw, null, ''];
@@ -2960,7 +2978,18 @@ The previous table is backed up. From now on: add, remove and reorder members in
             return [$a + $o, $st, ''];
         }
         if ($raw >= $a) {
-            return [$raw + $o, ['a' => $raw, 'o' => $o, 't' => 0], ''];
+            if ($raw - $a > $minJump && $raw - $a > self::MEMBER_JUMP_SHARE * abs($a)) {
+                $since = (int)($st['j'] ?? 0);
+                if ($since === 0) {
+                    return [$a + $o, ['a' => $a, 'o' => $o, 't' => 0, 'j' => $now, 'u' => $updated], 'jump'];
+                }
+                $wait = $a === 0.0 ? 0 : self::MEMBER_RESET_HOLD_SEC;
+                if ($updated > (int)($st['u'] ?? 0) && $now - $since >= $wait) {
+                    return [$raw + $o, ['a' => $raw, 'o' => $o, 't' => 0], 'jumpaccept'];
+                }
+                return [$a + $o, $st, 'jumphold'];
+            }
+            return [$raw + $o, ['a' => $raw, 'o' => $o, 't' => 0], isset($st['j']) ? 'discard' : ''];
         }
         if ($t === 0) {
             $t = $now;
@@ -2970,6 +2999,92 @@ The previous table is backed up. From now on: add, remove and reorder members in
             return [$raw + $o, ['a' => $raw, 'o' => $o, 't' => 0], 'rebase'];
         }
         return [$a + $o, ['a' => $a, 'o' => $o, 't' => $t], 'hold'];
+    }
+
+    /** MEMBER_JUMP_MIN_KWH in der Einheit des Mitglieds. */
+    private function MemberJumpLimit(int $vid): float
+    {
+        switch ($this->UnitOf($vid)) {
+            case 'Wh':
+                return self::MEMBER_JUMP_MIN_KWH * 1000.0;
+            case 'MWh':
+                return self::MEMBER_JUMP_MIN_KWH / 1000.0;
+            default:
+                return self::MEMBER_JUMP_MIN_KWH;
+        }
+    }
+
+    private function LogMemberJump(int $vid, string $event, float $accepted, float $raw): void
+    {
+        if ($event === 'jump') {
+            $this->LogMessage(MHUBV_Text::t('%s: implausible jump of the meter reading (%s → %s), held back. It only counts if the reading is still that high after %d hours.', IPS_GetName($vid), $accepted, $raw, intdiv(self::MEMBER_RESET_HOLD_SEC, 3600)), KL_WARNING);
+        } elseif ($event === 'jumpaccept') {
+            $this->LogMessage(MHUBV_Text::t('%s: the jump of the meter reading (%s → %s) has persisted and now counts.', IPS_GetName($vid), $accepted, $raw), KL_WARNING);
+        } else {
+            $this->LogMessage(MHUBV_Text::t('%s: faulty meter value discarded, the reading is back at %s.', IPS_GetName($vid), $raw), KL_WARNING);
+        }
+    }
+
+    /**
+     * Knopf „Zählerstände neu aus den Mitgliedern setzen“ (0.42.13): verwirft gehaltene Werte und gemerkte Ausgleiche und gibt
+     * Bezug/Einspeisung als reine Summe der Mitglieder aus, auch wenn sie dadurch fällt. Der einzige Weg, einen falsch
+     * festgeschriebenen Stand zu berichtigen; nur auf Klick mit Rückfrage. Fehlt ein Mitglied, passiert nichts (Summe zu niedrig).
+     */
+    public function ResetEnergyTotals(): string
+    {
+        if (!$this->InstanceReady()) {
+            return MHUBV_Text::t('ℹ️ The instance is being reloaded, nothing was calculated.');
+        }
+        if (!$this->ReadPropertyBoolean('Active')) {
+            return MHUBV_Text::t('ℹ️ The instance is deactivated, nothing was calculated.');
+        }
+        $missing = [];
+        foreach ($this->Nodes() as $i => $n) {
+            if ((float)$n['factor'] === 0.0) {
+                continue;
+            }
+            $gone = !empty($n['broken']);
+            foreach (['imp', 'exp'] as $field) {
+                $gone = $gone || ($n[$field] > 0 && !IPS_VariableExists($n[$field]));
+            }
+            if ($gone) {
+                $missing[] = $this->RowLabel($i, $n);
+            }
+        }
+        if ($missing) {
+            return MHUBV_Text::t('⚠️ Nothing was changed. These members are missing, the sum would be too low: %s', implode(', ', $missing));
+        }
+
+        $before = [];
+        foreach (['energy_import' => 'Import', 'energy_export' => 'Feed-in'] as $ident => $label) {
+            $vid = @IPS_GetObjectIDByIdent($ident, $this->InstanceID);
+            if ($vid) {
+                $before[$ident] = [$label, $vid, (float)GetValue($vid)];
+            }
+        }
+        if (!$before) {
+            return MHUBV_Text::t('ℹ️ This instance has no import or feed-in reading.');
+        }
+        $this->WriteAttributeString('MemberGuard', '{}');
+        $this->WriteAttributeString('EnergyContinuity', '{}');
+        $this->Recalc();
+
+        $lines = [MHUBV_Text::t('✅ Set to the current sum of the members:')];
+        foreach ($before as [$label, $vid, $old]) {
+            $lines[] = MHUBV_Text::t('%s: %s → %s', MHUBV_Text::t($label), MHUBV_Text::num($old, 3), MHUBV_Text::num((float)GetValue($vid), 3));
+        }
+        $users = [];
+        foreach (IPS_GetInstanceListByModuleID(self::GUID_VIRTUAL) as $other) {
+            $seen = [];
+            if ($other !== $this->InstanceID && $this->ReferencesInstance($other, $this->InstanceID, $seen, 0)) {
+                $users[] = IPS_GetName($other);
+            }
+        }
+        if ($users) {
+            $lines[] = MHUBV_Text::t('These virtual meters use this one. Press the button there too: %s', implode(', ', $users));
+        }
+        $this->ReloadForm();
+        return implode("\n", $lines);
     }
 
     /**
@@ -4941,8 +5056,10 @@ Skipped: %d without W/kWh profile, %d already entered, %d outputs of virtual met
                         ['type' => 'NumberSpinner', 'name' => 'Interval', 'caption' => 'Recalculate every', 'minimum' => 2, 'maximum' => 3600, 'suffix' => 's'],
                         ['type' => 'CheckBox', 'name' => 'MonotoneOutput', 'caption' => '🆕 Never let import and feed-in run backwards'],
                         ['type' => 'Label', 'caption' => 'The result is a difference of several meters that update at slightly different times, so it wobbles by a few Wh. The archive aggregation "Counter" only counts increases and would count every drop a second time (daily values up to twice as high). With this switch on, a lower result is not output: the last reading stays until the result exceeds it again. Switch off only if you need the raw difference.'],
-                        ['type' => 'CheckBox', 'name' => 'MemberCounterGuard', 'caption' => '🆕 Protect against meter readings running backwards'],
-                        ['type' => 'Label', 'caption' => 'A cumulative meter never decreases. If a member suddenly reports a LOWER reading (a device that drops to 0 for a while, a short outage), the last reading is held instead of counting the drop in the total. If the reading stays lower for 6 hours it counts as a replaced meter and the total continues seamlessly; the consumption of those hours is lost. Switch off if a member deliberately counts down or restarts (e.g. a daily counter).'],
+                        ['type' => 'CheckBox', 'name' => 'MemberCounterGuard', 'caption' => '🆕 Protect against meter readings running backwards or jumping'],
+                        ['type' => 'Label', 'caption' => 'A cumulative meter never decreases. If a member suddenly reports a LOWER reading (a device that drops to 0 for a while, a short outage), the last reading is held instead of counting the drop in the total. If the reading stays lower for 6 hours it counts as a replaced meter and the total continues seamlessly; the consumption of those hours is lost. Switch off if a member deliberately counts down or restarts (e.g. a daily counter). A sudden jump upwards by more than 100 kWh and more than 1 % of the reading is held back as well: it only counts if it is still there after 6 hours, otherwise it was a faulty value.'],
+                        ['type' => 'Button', 'caption' => '🆕 Set import and feed-in to the current sum of the members', 'onClick' => 'echo MHUBV_ResetEnergyTotals($id);', 'confirm' => MHUBV_Text::t('Set the meter readings to the current sum of the members? Held values and offsets are discarded, so a reading can drop or rise at once. Check first that all members show correct readings.')],
+                        ['type' => 'Label', 'caption' => 'Only needed if a meter reading is wrong, e.g. after a faulty value of a member that was already taken over. Virtual meters that use this one need the same button afterwards.'],
                     ],
                 ],
                 'archPower' => [

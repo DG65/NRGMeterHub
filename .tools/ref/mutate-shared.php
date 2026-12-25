@@ -121,6 +121,20 @@ $add('Monotone Ausgabe: auch der erste Lauf wird gehalten', "if (!\$hadState || 
 $add('Monotone Ausgabe: Zustand wird im Durchlauf immer als vorhanden gewertet', "\$hadState = isset(\$cont[\$ident]['sig']);", "\$hadState = true;", $V);
 $add('Monotone Ausgabe: Schalter wird ignoriert (immer an)', "if (\$this->ReadPropertyBoolean('MonotoneOutput')) {", "if (true) {", $V);
 $add('Monotone Ausgabe: Schalter wird ignoriert (immer aus)', "if (\$this->ReadPropertyBoolean('MonotoneOutput')) {", "if (false) {", $V);
+// Unplausibler Sprung nach oben und Korrekturknopf (0.42.13)
+$add('Sprung: kein Schutz nach oben', "if (\$raw - \$a > \$minJump && \$raw - \$a > self::MEMBER_JUMP_SHARE * abs(\$a)) {", "if (false) {", $V);
+$add('Sprung: kWh-Grenze schon bei Gleichstand', "\$raw - \$a > \$minJump", "\$raw - \$a >= \$minJump", $V);
+$add('Sprung: ohne Anteil am Stand', " && \$raw - \$a > self::MEMBER_JUMP_SHARE * abs(\$a)", "", $V);
+$add('Sprung: Anteil ohne Betrag', "self::MEMBER_JUMP_SHARE * abs(\$a)", "self::MEMBER_JUMP_SHARE * \$a", $V);
+$add('Sprung: gilt ohne neue Meldung', "\$updated > (int)(\$st['u'] ?? 0) && ", "", $V);
+$add('Sprung: gilt ohne Wartezeit', "&& \$now - \$since >= \$wait) {", ") {", $V);
+$add('Sprung: vom Stand 0 auch 6 Stunden', "\$wait = \$a === 0.0 ? 0 : self::MEMBER_RESET_HOLD_SEC;", "\$wait = self::MEMBER_RESET_HOLD_SEC;", $V);
+$add('Sprung: Meldezeit wird nicht übergeben', "(int)(IPS_GetVariable(\$vid)['VariableUpdated'] ?? 0)", "0", $V);
+$add('Sprung: Wh-Zähler mit kWh-Grenze', "return self::MEMBER_JUMP_MIN_KWH * 1000.0;", "return self::MEMBER_JUMP_MIN_KWH;", $V);
+$add('Sprung: Schutz aus vergisst nichts', "if (!\$guardOn && \$guard !== []) {", "if (false) {", $V);
+$add('Sprung: Knopf behält den Zählerschutz-Stand', "\$this->WriteAttributeString('MemberGuard', '{}');\n        \$this->WriteAttributeString('EnergyContinuity', '{}');", "\$this->WriteAttributeString('EnergyContinuity', '{}');", $V);
+$add('Sprung: Knopf behält den Ausgleich', "\$this->WriteAttributeString('MemberGuard', '{}');\n        \$this->WriteAttributeString('EnergyContinuity', '{}');", "\$this->WriteAttributeString('MemberGuard', '{}');", $V);
+$add('Sprung: Knopf trotz fehlendem Mitglied', "if (\$missing) {", "if (false) {", $V);
 // MQTT-Brücke folgt dem Status des Servers (0.40.3)
 $B = 'MeterHubMqttBridge/module.php';
 $add('Brücke: keine Anmeldung für die Statusmeldungen des Servers', "\$this->RegisterMessage(\$parent, IM_CHANGESTATUS);", ';', $B);
