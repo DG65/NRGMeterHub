@@ -490,7 +490,7 @@ interface MHUB_CalculatedEnergyDriverInterface
 
 interface MHUB_WritableMeterDriverInterface
 {
-    /** Schreibt den aktuellen Zielwert (Property „TargetSetpoint") auf das Gerät. true = alle Schreibvorgänge angekommen. */
+    /** Schreibt den aktuellen Zielwert ($hub->TargetSetpoint()) auf das Gerät. true = alle Schreibvorgänge angekommen. */
     public function writeSetpoint($mb, $hub): bool;
 
     /** Schreibt den Ausfall-/Rückfallwert (Property „FailsafeDefaultPercent"), einmalig beim Deaktivieren. */
@@ -3838,7 +3838,9 @@ class MeterHub extends IPSModule
         // OAuth-Handshake; das Passwort wird danach geleert. Die Tokens liegen
         // in Attributen (nicht im Formular sichtbar, nie im Klartext-Anzeige).
         $this->RegisterPropertyString('InexogyEmail', '');
-        $this->RegisterPropertyString('InexogyPassword', '');
+        $this->RegisterPropertyString('InexogyPassword', ''); // nur noch Altbestand, seit 0.42.14 nicht mehr beschrieben
+        // Per Skript/Knopf gesetzter Zielwert (blue'Log), siehe SetBlueLogTarget()/TargetOverride().
+        $this->RegisterAttributeString('BlueLogTarget', '');
         $this->RegisterPropertyString('InexogyMeterID', '');
         // Lastgang-Nachtrag ins Archiv (10.08.2026, Dietmars Abrechnungszähler).
         $this->RegisterPropertyInteger('InexogyBackfillDays', 7);
@@ -3981,7 +3983,7 @@ class MeterHub extends IPSModule
 
     // Einphasige Zähler: der Messmodus „dreiphasig/je Phase" ergibt dort keinen Sinn (Forum-Feedback 20.09.2026).
     private const SINGLE_PHASE_METERS = ['eastron_sdm120', 'eastron_sdm220', 'eastron_sdm230', 'tasmota'];
-    private const NEWS_VERSION = '0.38.0';
+    private const NEWS_VERSION = '0.42.14';
     // Brücken-Modul (MeterHubBridge/module.json) — Gegenstelle des Verbindungswegs „Symbox-Gateway".
     private const BRIDGE_GUID = '{39E4438F-FE02-4025-973E-318355C6DC82}';
     private const FORUM_THREAD_URL = 'https://community.symcon.de/t/beta-tester-gesucht-nrg-stack-meterhub-energiezaehler-ein-modbus-tcp-modul-fuer-siemens-janitza-eastron-shelly-go-e-meteocontrol-bluelog-u-a-discovery-virtuelle-zaehler/144395';
@@ -4027,6 +4029,7 @@ class MeterHub extends IPSModule
             'type' => 'ExpansionPanel', 'name' => 'NewsPanel', 'expanded' => true,
             'caption' => '🆕  New in this version',
             'items' => [
+                ['type' => 'Label', 'caption' => '• 🔐 Changed: the Inexogy password is no longer a setting of the instance. You enter it in the window that opens with "Log in and fetch meters"; it is only used for that login. The blue\'Log target value set by a script or the button no longer overwrites the field in the form.'],
                 ['type' => 'Label', 'caption' => '• 🧭 New: assistant for virtual meters. In MeterHubVirtual the panel "Assistant" at the top guides you through combining meters into a group, calculating a remainder (e.g. household without the sub-meter of a tenant) or splitting a meter by shares. The buttons "Link as summand" and "Link as deduction (−100 %)" set the share for you, so you no longer change it in the table. The meters can come from any module (e.g. Homematic). You can also start it from any MeterHub meter, including Inexogy/Discovergy: panel "Virtual meter" of that meter.'],
                 ['type' => 'Label', 'caption' => '• ⭐ Highlight — meter groups: combine several meters into ONE node in the NRG-Stack Dashboard, with no formula and no dashboard entry. Create a virtual meter (MeterHubVirtual), put the meters under it as members (each 100 %), choose a "Function" and click "Apply". The group appears as a collective node; a long press unfolds it, several levels deep (e.g. "Lighting" > floor > room). Switchable devices (e.g. Z-Wave actuators) additionally give the group "Group switch" and "Group state" to switch all of them at once. The step-by-step guide with pictures is in the README, section "Meter groups".'],
                 ['type' => 'Label', 'caption' => '• 🧪 New (experimental): Shelly via MQTT. Shelly Gen2/Gen3/Pro (e.g. Pro 3EM, Pro EM, plugs with power metering) send their data to the MQTT server of Symcon; MeterHub listens through the new module "NRG-Stack MeterHub bridge (MQTT)" and only reads. Confirmed on a real Shelly Plus Plug S (power, voltage, meter reading); the other models are derived from the Shelly documentation and not yet tested: please compare the values with the device display and report differences.'],
@@ -4137,6 +4140,9 @@ class MeterHub extends IPSModule
 
         // Nach einer Pause oder geänderten Zugangsdaten beginnt die Wartezeit bis zur 401-Meldung neu.
         $this->SetBuffer('InexogyRejectedSince', '');
+        // Wurde Zielwert oder Sollwert-Modus im Formular geändert, ist der per Skript gesetzte Wert überholt. Er wird
+        // gelöscht, damit er nicht wieder auflebt, wenn jemand das Feld später auf den alten Wert zurückstellt.
+        $this->ForgetStaleTarget();
         $this->CreateProfiles();
         // Vor RegisterVariables(): die tauscht danach Namen/Positionen passend
         // zu den neuen Idents mit.
@@ -4177,6 +4183,12 @@ class MeterHub extends IPSModule
             return;
         }
 
+        $this->StartPolling();
+    }
+
+    /** Lese-Takte starten und Status „aktiv“ setzen (aus ApplyChanges() und nach der Inexogy-Anmeldung). */
+    private function StartPolling(): void
+    {
         $this->SetTimerInterval('FastTimer', $this->ReadPropertyInteger('IntervalFast') * 1000);
         $this->SetTimerInterval('SlowTimer', $this->ReadPropertyInteger('IntervalSlow') * 1000);
         $this->SetStatus(102);
@@ -4711,9 +4723,9 @@ class MeterHub extends IPSModule
     /**
      * Öffentliche Schnittstelle für Skripte/EMS — setzt den Zielwert und
      * schreibt ihn sofort, statt auf den nächsten FastTimer-Takt zu warten.
-     * `IPS_SetProperty` + `IPS_ApplyChanges` auf die eigene Instanz ist ein
-     * an dieser Stelle bereits verwendetes, sicheres Muster (siehe
-     * InexogyLogin() — Passwort-Löschung nach Handshake).
+     * Der Wert steht im Attribut, nicht in der Eigenschaft „TargetSetpoint“
+     * (Eigenschaften gehören dem Nutzer, SUITE.md 9l). Er gilt, bis jemand
+     * das Formularfeld oder den Sollwert-Modus ändert und übernimmt.
      *
      * MeterHub berechnet den Wert NICHT selbst (z. B. keine kapazitäts-
      * gewichtete Aggregation mehrerer Quellwerte) — das bleibt bewusst
@@ -4728,8 +4740,7 @@ class MeterHub extends IPSModule
         if (!$this->SetpointWritingEnabled()) {
             return MHUB_Text::t('❌ Read only: this instance does not write setpoints. Set "Write setpoint" to "Write" in the panel "Setpoint write access" first.');
         }
-        IPS_SetProperty($this->InstanceID, 'TargetSetpoint', $value);
-        IPS_ApplyChanges($this->InstanceID);
+        $this->StoreTargetSetpoint($value);
         if (!$this->ReadPropertyBoolean('Active')) {
             return MHUB_Text::t('⚠️ Target value saved, but the instance is inactive — nothing is written.');
         }
@@ -5078,11 +5089,20 @@ The function is still set to "none" there — deliberately, because otherwise th
             }
         }
         $connectionItems = [
-            ['type' => 'Label', 'name' => 'InexogyIntro', 'visible' => $isCloud, 'caption' => '🔐 Login to Inexogy (formerly Discovergy). Enter the e-mail and password of your my.inexogy.com account, apply, then "Log in". The password is used only once for the login and is deleted automatically afterwards — only access tokens are stored (not in plain text).'],
+            ['type' => 'Label', 'name' => 'InexogyIntro', 'visible' => $isCloud, 'caption' => '🔐 Login to Inexogy (formerly Discovergy): click "Log in and fetch meters" and enter the e-mail and password of your my.inexogy.com account there. The password is only used for this one login and is not saved in the configuration — only access tokens are stored (not in plain text).'],
             ['type' => 'Label', 'name' => 'InexogyStatusLine', 'visible' => $isCloud, 'caption' => $isCloud ? $this->InexogyStatusLine() : ''],
             ['type' => 'ValidationTextBox', 'name' => 'InexogyEmail', 'visible' => $isCloud, 'caption' => 'E-mail (Inexogy account)'],
-            ['type' => 'PasswordTextBox', 'name' => 'InexogyPassword', 'visible' => $isCloud, 'caption' => 'Password (deleted after login)'],
-            ['type' => 'Button', 'name' => 'InexogyLoginButton', 'visible' => $isCloud, 'caption' => '🔑  Log in and fetch meters', 'onClick' => 'MHUB_InexogyLogin($id);'],
+            ['type' => 'PasswordTextBox', 'name' => 'InexogyPassword', 'visible' => $isCloud && $this->ReadPropertyString('InexogyPassword') !== '', 'caption' => 'Old saved password (no longer needed: delete it and apply)'],
+            ['type' => 'PopupButton', 'name' => 'InexogyLoginButton', 'visible' => $isCloud, 'caption' => '🔑  Log in and fetch meters', 'width' => '480px', 'popup' => [
+                'caption' => 'Log in to Inexogy',
+                'items' => [
+                    ['type' => 'Label', 'caption' => 'The password is only used for this login and is not saved. If it is in the vault, leave the field empty.'],
+                    ['type' => 'ValidationTextBox', 'name' => 'InexogyLoginEmail', 'caption' => 'E-mail (Inexogy account)', 'value' => $this->ReadPropertyString('InexogyEmail')],
+                    ['type' => 'PasswordTextBox', 'name' => 'InexogyLoginPassword', 'caption' => 'Password'],
+                    ['type' => 'Button', 'caption' => '🔑  Log in', 'onClick' => 'MHUB_InexogyLoginWithPassword($id, $InexogyLoginEmail, $InexogyLoginPassword);'],
+                    ['type' => 'Label', 'name' => 'InexogyLoginResult', 'caption' => '', 'visible' => false],
+                ],
+            ]],
             ['type' => 'Label', 'name' => 'InexogyResult', 'caption' => '', 'visible' => false],
             // Optionales Panel (hbraun 15.11.2026: hielt den Tresor für Pflicht) — eingeklappt, nur bei Cloud-Zählern sichtbar.
             ['type' => 'ExpansionPanel', 'name' => 'SecretsPanel', 'visible' => $isCloud, 'expanded' => false, 'caption' => '🗝️ Automatic re-login (optional)', 'items' => [
@@ -5385,6 +5405,7 @@ The function is still set to "none" there — deliberately, because otherwise th
                             'visible' => $this->IsWritableMeter(),
                         ],
                         ['type' => 'NumberSpinner', 'name' => 'TargetSetpoint', 'caption' => MHUB_Text::t('Target value (%, relative)'), 'digits' => 3, 'visible' => $this->IsWritableMeter()],
+                        ['type' => 'Label', 'name' => 'TargetActiveLine', 'caption' => $this->TargetActiveLine(), 'visible' => $this->IsWritableMeter() && $this->TargetOverride() !== null],
                         [
                             'type' => 'Select', 'name' => 'FailsafeMode', 'caption' => 'Failure behavior (on deactivation)',
                             'options' => [
@@ -5575,9 +5596,10 @@ The function is still set to "none" there — deliberately, because otherwise th
     public function OnChangeMeter(string $meter)
     {
         $isCloud = $this->IsCloudMeter($meter);
-        foreach (['InexogyIntro', 'InexogyStatusLine', 'SecretsPanel', 'SecretsIntro', 'SecretsEnabled', 'SecretsInstanceID', 'SecretsRecord', 'SecretsPassField', 'SecretsUserField', 'SecretsStatusLine', 'InexogyEmail', 'InexogyPassword', 'InexogyLoginButton', 'InexogyMeterID', 'InexogyHintPoll', 'InexogyHintMigration', 'InexogyHintBackfill', 'InexogyBackfillDays', 'InexogyBackfillButton', 'InexogyHintAutoBackfill', 'InexogyAutoBackfillEnabled', 'InexogyAutoBackfillIntervalMin', 'InexogyAutoBackfillDays', 'InexogyHintCleanup', 'InexogyCleanupDays', 'InexogyCleanupCheck', 'InexogyCleanupRun'] as $f) {
+        foreach (['InexogyIntro', 'InexogyStatusLine', 'SecretsPanel', 'SecretsIntro', 'SecretsEnabled', 'SecretsInstanceID', 'SecretsRecord', 'SecretsPassField', 'SecretsUserField', 'SecretsStatusLine', 'InexogyEmail', 'InexogyLoginButton', 'InexogyMeterID', 'InexogyHintPoll', 'InexogyHintMigration', 'InexogyHintBackfill', 'InexogyBackfillDays', 'InexogyBackfillButton', 'InexogyHintAutoBackfill', 'InexogyAutoBackfillEnabled', 'InexogyAutoBackfillIntervalMin', 'InexogyAutoBackfillDays', 'InexogyHintCleanup', 'InexogyCleanupDays', 'InexogyCleanupCheck', 'InexogyCleanupRun'] as $f) {
             $this->UpdateFormField($f, 'visible', $isCloud);
         }
+        $this->UpdateFormField('InexogyPassword', 'visible', $isCloud && $this->ReadPropertyString('InexogyPassword') !== '');
         if (!$isCloud) {
             $this->UpdateFormField('InexogyResult', 'visible', false);
             $this->UpdateFormField('InexogyBackfillResult', 'visible', false);
@@ -6112,45 +6134,93 @@ The function is still set to "none" there — deliberately, because otherwise th
     }
 
     public function SetpointMode(): string        { return $this->ReadPropertyString('SetpointMode'); }
-    public function TargetSetpoint(): float       { return $this->ReadPropertyFloat('TargetSetpoint'); }
+    public function TargetSetpoint(): float       { return $this->TargetOverride() ?? $this->ReadPropertyFloat('TargetSetpoint'); }
     public function FailsafeMode(): string         { return $this->ReadPropertyString('FailsafeMode'); }
     public function FailsafeDefaultPercent(): float{ return $this->ReadPropertyFloat('FailsafeDefaultPercent'); }
     public function RpcValidTimeMin(): int         { return $this->ReadPropertyInteger('RpcValidTimeMin'); }
 
+    /** Der per Skript oder Knopf gesetzte Zielwert, solange Formularfeld und Sollwert-Modus seither unverändert sind. */
+    private function TargetOverride(): ?float
+    {
+        $o = json_decode((string)$this->ReadAttributeString('BlueLogTarget'), true);
+        if (!is_array($o) || !isset($o['value'], $o['field'], $o['mode'])) {
+            return null;
+        }
+        if ((float)$o['field'] !== $this->ReadPropertyFloat('TargetSetpoint') || (string)$o['mode'] !== $this->ReadPropertyString('SetpointMode')) {
+            return null;
+        }
+        return (float)$o['value'];
+    }
+
+    private function ForgetStaleTarget(): void
+    {
+        if ($this->ReadAttributeString('BlueLogTarget') !== '' && $this->TargetOverride() === null) {
+            $this->WriteAttributeString('BlueLogTarget', '');
+        }
+    }
+
+    private function StoreTargetSetpoint(float $value): void
+    {
+        $field = $this->ReadPropertyFloat('TargetSetpoint');
+        $this->WriteAttributeString('BlueLogTarget', $value === $field ? '' : (string)json_encode([
+            'value' => $value,
+            'field' => $field,
+            'mode'  => $this->ReadPropertyString('SetpointMode'),
+        ]));
+        $this->UpdateFormField('TargetActiveLine', 'caption', $this->TargetActiveLine());
+        $this->UpdateFormField('TargetActiveLine', 'visible', $this->TargetOverride() !== null);
+    }
+
+    /** Hinweiszeile unter dem Zielwert-Feld, wenn gerade ein anderer Wert ans Gerät geht als dort steht. */
+    private function TargetActiveLine(): string
+    {
+        $o = $this->TargetOverride();
+        if ($o === null) {
+            return '';
+        }
+        return MHUB_Text::t('ℹ️ %s (%s) is being written — set by a script or the button. The field above applies again once you change it and apply.', $o, $this->SetpointMode() === 'abs' ? 'W' : '%');
+    }
+
     /**
-     * Führt den OAuth-Handshake mit E-Mail+Passwort aus, speichert danach NUR
-     * die Tokens (Attribute) und leert das Passwort-Property. Anschließend wird
-     * die Zählerliste des Kontos geholt und als Auswahl angeboten. Rückgabe-
-     * texte gehen nur ins Formularfeld — Passwort/Token nie in Log/Anzeige.
-     *
-     * Reihenfolge bewusst so: ALLE UpdateFormField()-Aufrufe (Ergebnistext,
-     * Zählerliste) laufen VOR `IPS_SetProperty()`+`IPS_ApplyChanges()`, das
-     * Löschen des Passwort-Property steht ganz am Ende. Anlass: HeishaMon-Fund
-     * im Symcon-Store-Review 23.09.2026, Reviewer-Zitat „Bei ApplyChanges wird
-     * das Formular neu geladen und die UpdateFormField gehen verloren" — genau
-     * dieser Fund traf hier zu: `IPS_ApplyChanges()` stand bisher VOR den
-     * UpdateFormField()-Aufrufen, die dadurch wirkungslos blieben (bestätigt
-     * durch die offizielle Doku: `IPS_SetProperty()` plant den Wert nur, erst
-     * `IPS_ApplyChanges()` aktiviert ihn — ganz weglassen wie bei einem reinen
-     * Formular-Vorschlag verbietet sich hier also, das Passwort MUSS sofort
-     * wirklich gelöscht werden, siehe Zugangsdaten-Konvention oben). Die
-     * gefundene Zählerliste zusätzlich als Attribut `InexogyMeterOptions`
-     * gecacht (GetConfigurationForm() liest es), damit sie auch den durch
-     * `IPS_ApplyChanges()` ausgelösten Formular-Reload übersteht.
+     * Anmeldung ohne Parameter (Skripte, Altbestand): Passwort aus dem Tresor oder aus der früher gespeicherten
+     * Eigenschaft „InexogyPassword“. Das Formular nutzt InexogyLoginWithPassword().
      */
     public function InexogyLogin()
+    {
+        $this->RunInexogyLogin('', '');
+    }
+
+    /** Anmeldung aus dem Anmeldefenster: das Passwort kommt als Parameter und wird nirgends gespeichert. */
+    public function InexogyLoginWithPassword(string $Email, string $Password)
+    {
+        $this->RunInexogyLogin($Email, $Password);
+    }
+
+    /**
+     * Führt den OAuth-Handshake mit E-Mail+Passwort aus und speichert danach NUR die Tokens (Attribute). Anschließend
+     * wird die Zählerliste des Kontos geholt und als Auswahl angeboten. Rückgabetexte gehen nur ins Formular —
+     * Passwort/Token nie in Log/Anzeige. Schreibt keine Eigenschaft und ruft kein IPS_ApplyChanges() auf (SUITE.md 9l,
+     * 26.12.2026); die Zählerliste liegt zusätzlich im Attribut `InexogyMeterOptions`, damit sie ein späteres Neuöffnen
+     * des Formulars übersteht.
+     */
+    private function RunInexogyLogin(string $email, string $pass)
     {
         // Zusätzlich ins Systemprotokoll: die Meldung im Formular verschwindet
         // mit dem Schließen der Maske, ist also für eine spätere Fehlersuche
         // (Fernwartung, andere Sitzung) nicht mehr auffindbar.
         $say = function (string $m) {
-            $this->UpdateFormField('InexogyResult', 'caption', $m);
-            $this->UpdateFormField('InexogyResult', 'visible', true);
+            // Zweimal: im Anmeldefenster und darunter im Formular (bleibt nach dem Schließen sichtbar).
+            foreach (['InexogyResult', 'InexogyLoginResult'] as $field) {
+                $this->UpdateFormField($field, 'caption', $m);
+                $this->UpdateFormField($field, 'visible', true);
+            }
             trigger_error('InexogyLogin #' . $this->InstanceID . ': ' . $m, E_USER_NOTICE);
         };
-        $email = trim($this->ReadPropertyString('InexogyEmail'));
-        $pass  = (string)$this->ReadPropertyString('InexogyPassword');
-        // Ist ein Tresor gewählt, genügt dort das Passwort — Feld hier leer lassen.
+        $email = trim($email) !== '' ? trim($email) : trim($this->ReadPropertyString('InexogyEmail'));
+        if ($pass === '') {
+            $pass = (string)$this->ReadPropertyString('InexogyPassword');
+        }
+        // Ist ein Tresor gewählt, genügt dort das Passwort — Feld im Anmeldefenster leer lassen.
         $fromVault = false;
         if ($pass === '' && $this->SecretsConfigured()) {
             [$vp, ] = $this->ReadSecretField(trim($this->ReadPropertyString('SecretsPassField')));
@@ -6164,7 +6234,7 @@ The function is still set to "none" there — deliberately, because otherwise th
             $email = (string)$vm;
         }
         if ($email === '' || $pass === '') {
-            $say(MHUB_Text::t('❌ Please enter e-mail and password first and apply, then log in — or store a password in the vault and select the vault below.'));
+            $say(MHUB_Text::t('❌ Please enter e-mail and password in the window "Log in and fetch meters" — or store a password in the vault and select the vault below.'));
             return;
         }
 
@@ -6194,22 +6264,22 @@ The function is still set to "none" there — deliberately, because otherwise th
                 $lines[] = '   • ' . ($sn !== '' ? $sn : $uid) . ($type !== '' ? " ($type)" : '');
                 $opts[]  = ['caption' => ($sn !== '' ? $sn : $uid) . ($type !== '' ? " — $type" : ''), 'value' => $uid];
             }
-            $lines[] = MHUB_Text::t('Please select the meter UID below and apply.');
+            $lines[] = MHUB_Text::t('Close this window, then select the meter UID and apply.');
             $this->WriteAttributeString('InexogyMeterOptions', (string)json_encode($opts));
             $this->UpdateFormField('InexogyMeterID', 'options', json_encode($opts));
             $say(implode("\n", $lines));
         }
 
-        // Ganz am Ende: Passwort-Property wirklich löschen. IPS_SetProperty()
-        // allein plant den Wert nur — erst IPS_ApplyChanges() aktiviert ihn
-        // (offizielle Doku), das Löschen braucht also beides. Der dadurch
-        // ausgelöste Formular-Reload zeigt Passwortfeld und Statuszeile danach
-        // ohnehin korrekt (beide werden in GetConfigurationForm() frisch aus
-        // Property/Attribut berechnet) — eigene UpdateFormField()-Aufrufe dafür
-        // wären wirkungslose Last, siehe Funktionskommentar.
-        if ($this->ReadPropertyString('InexogyPassword') !== '') {
-            IPS_SetProperty($this->InstanceID, 'InexogyPassword', '');
-            IPS_ApplyChanges($this->InstanceID);
+        $this->UpdateFormField('InexogyLoginPassword', 'value', '');
+        // Die E-Mail aus dem Anmeldefenster als Vorschlag ins Formular — gespeichert wird sie erst mit „Übernehmen“.
+        if ($email !== trim($this->ReadPropertyString('InexogyEmail'))) {
+            $this->UpdateFormField('InexogyEmail', 'value', $email);
+        }
+        $this->UpdateFormField('InexogyStatusLine', 'caption', $this->InexogyStatusLine());
+        // War die Instanz nur wegen des fehlenden Schlüssels inaktiv, läuft sie jetzt sofort an.
+        $this->SetBuffer('InexogyRejectedSince', '');
+        if ($this->ReadPropertyBoolean('Active') && $this->ConnectionConfigured()) {
+            $this->StartPolling();
         }
     }
 

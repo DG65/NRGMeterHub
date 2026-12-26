@@ -568,12 +568,18 @@ implementierung dieser verbundweiten Regel — nichts hier anzupassen, nur zur E
 3. **Speicherort: `RegisterAttributeString`, nicht Property** — nicht im Formular sichtbar.
 4. **Technischer Vorbehalt:** IP-Symcon verschlüsselt nicht at rest. „Sicher" heißt hier „nicht
    im Formular/Log/Anzeigetext sichtbar", nicht „verschlüsselt".
-5. Formulareingabe als `PasswordTextBox`, Wert nach dem Handshake sofort geleert.
+5. Ein Passwort für eine einmalige Anmeldung ist keine Property (SUITE.md 9l, 26.12.2026): Eingabe im
+   Anmeldefenster (`PopupButton`), direkt als Parameter an die Anmeldefunktion.
 
-Umgesetzt in `InexogyLogin()`: E-Mail/Passwort nur für den OAuth-1.0a-Handshake, danach nur
-Consumer-/Access-Token in Attributen; `InexogyPassword` wird nach erfolgreichem Handshake
-sowohl als Property geleert (`IPS_SetProperty` + `IPS_ApplyChanges`) als auch im offenen
-Formular (`UpdateFormField`), damit kein Klartext-Rest sichtbar bleibt.
+Umgesetzt seit 0.42.14: `InexogyLoginWithPassword($id, $email, $passwort)` aus dem Popup, E-Mail/Passwort nur
+für den OAuth-1.0a-Handshake, danach nur Consumer-/Access-Token in Attributen. Die alte Property
+`InexogyPassword` bleibt registriert, wird nie mehr beschrieben und ist im Formular nur sichtbar, solange noch
+etwas darin steht. Weil danach kein `IPS_ApplyChanges()` mehr folgt, startet `RunInexogyLogin()` die Takte
+selbst (`StartPolling()`). Ebenso hält `SetBlueLogTarget()` den Zielwert im Attribut `BlueLogTarget` (gilt,
+solange Feld und Sollwert-Modus unverändert sind; `ForgetStaleTarget()` in `ApplyChanges()` verhindert, dass er
+später wieder auflebt). **Offen:** Das Anmeldefenster ist noch nicht an einer Konsole geprüft. MeterHubVirtual
+schreibt seine eigenen Eigenschaften weiterhin (Kachel, „Gerät hinzufügen“, Umstellen auf den Objektbaum) —
+Umbau nur nach Dietmars Entscheidung.
 
 **Nachtrag 0.32.0 (06.10.2026): Passwort außerhalb von MeterHub für die automatische
 Neuanmeldung.** Inexogy-Zugriffsschlüssel werden laut offizieller Doku irgendwann ungültig

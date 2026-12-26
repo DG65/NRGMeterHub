@@ -514,6 +514,22 @@ check('5i: ... und lässt den gespeicherten Zielwert unverändert', (float)$GLOB
 $GLOBALS['PROP'][ID]['SetpointWrite'] = 'on';
 $msg = $hubW->SetBlueLogTarget(43.0);
 check('5j: bei „Schreiben“ geht SetBlueLogTarget wie bisher', strpos($msg, '✅') !== false, $msg);
+check('5z1: der Zielwert aus dem Skript gilt, die Eigenschaft bleibt unangetastet (SUITE.md 9l)', $hubW->TargetSetpoint() === 43.0 && (float)$GLOBALS['PROP'][ID]['TargetSetpoint'] === 80.0);
+$forget = new ReflectionMethod(MeterHub::class, 'ForgetStaleTarget');
+$GLOBALS['PROP'][ID]['TargetSetpoint'] = 90.0;
+check('5z2: Feld im Formular geändert → das Feld gilt', $hubW->TargetSetpoint() === 90.0);
+$forget->invoke($hubW);   // das ruft ApplyChanges() auf
+$GLOBALS['PROP'][ID]['TargetSetpoint'] = 80.0;
+check('5z3: nach „Übernehmen“ lebt der alte Skript-Wert nicht wieder auf, wenn das Feld zurückgestellt wird', $hubW->TargetSetpoint() === 80.0, (string)$hubW->TargetSetpoint());
+$hubW->SetBlueLogTarget(44.0);
+$forget->invoke($hubW);   // das ruft ApplyChanges() auf
+check('5z4: „Übernehmen“ ohne Änderung an Feld und Modus lässt den Skript-Wert stehen', $hubW->TargetSetpoint() === 44.0);
+$mode = $GLOBALS['PROP'][ID]['SetpointMode'] ?? 'rel';
+$GLOBALS['PROP'][ID]['SetpointMode'] = $mode === 'abs' ? 'rel' : 'abs';
+check('5z5: Sollwert-Modus gewechselt → der Wert aus der anderen Einheit gilt nicht mehr', $hubW->TargetSetpoint() === 80.0);
+$GLOBALS['PROP'][ID]['SetpointMode'] = $mode;
+$hubW->SetBlueLogTarget(80.0);
+check('5z6: Zielwert gleich dem Feld → nichts gemerkt', $hubW->ReadAttributeString('BlueLogTarget') === '');
 
 // Rückfallwert beim Deaktivieren ist auch ein Schreibzugriff
 resetWorld(); setVars(0, 0, '', 0);

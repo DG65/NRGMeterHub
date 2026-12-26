@@ -99,7 +99,8 @@ $cc('Cloud: Token-Prüfung umgekehrt', "return \$this->ReadAttributeString('Inex
 $cc('MQTT: Brücke wird nicht verlangt', "return \$this->ReadPropertyInteger('MqttBridgeID') > 0 && trim", "return \$this->ReadPropertyInteger('MqttBridgeID') >= 0 && trim");
 $cc('Gateway: Brücke wird nicht verlangt', "? \$this->ReadPropertyInteger('BridgeInstanceID') > 0", "? \$this->ReadPropertyInteger('BridgeInstanceID') >= 0");
 $cc('HTTP: Host wird nicht verlangt', "return \$this->ReadPropertyString('Host') !== '';\n        }\n        return", "return true;\n        }\n        return");
-$am('Schnell-Timer nimmt das langsame Intervall', "\$this->ReadPropertyInteger('IntervalFast') * 1000", "\$this->ReadPropertyInteger('IntervalSlow') * 1000");
+// Die Takte startet seit 0.42.14 StartPolling() (aus ApplyChanges() und nach der Inexogy-Anmeldung).
+$mutations[] = ['apply', 'Schnell-Timer nimmt das langsame Intervall', $ta, fn($s) => mutateMethod($s, 'StartPolling', '/' . preg_quote("\$this->ReadPropertyInteger('IntervalFast') * 1000", '/') . '/', str_replace('$', '\$', "\$this->ReadPropertyInteger('IntervalSlow') * 1000"))];
 $am('Variablen werden nicht registriert', '$this->RegisterVariables();', ';');
 $am('PowerInvert: Idents werden nicht getauscht', '$this->SyncInvertLayout();', ';');
 $mutations[] = ['apply', 'blue\'Log RPC Rückfallwert: falsches Register (5001)', $ta, fn($s) => mutateIn($s, 'MHUB_BlueLogRpcDriver', '/writeHolding\(5000, \$mb->packFloat32\(\$hub->FailsafeDefaultPercent\(\)\)\)/', 'writeHolding(5001, $mb->packFloat32($hub->FailsafeDefaultPercent()))')];

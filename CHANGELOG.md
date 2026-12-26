@@ -2,6 +2,12 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.14 (2026-12-26)
+
+- **Geändert: Das Inexogy-Passwort ist keine Einstellung der Instanz mehr.** Du gibst es im Fenster ein, das sich mit „Anmelden und Zähler abrufen“ öffnet; es wird nur für diese Anmeldung verwendet. Bisher stand es bis zur Anmeldung in der Konfiguration. Neu für Skripte: `MHUB_InexogyLoginWithPassword($id, $email, $passwort)`; `MHUB_InexogyLogin($id)` bleibt (Tresor oder früher gespeichertes Passwort).
+- **Geändert (blue'Log): `MHUB_SetBlueLogTarget()` überschreibt nicht mehr das Feld im Formular.** Der Wert gilt, bis du Feld oder Sollwert-Modus änderst und übernimmst; eine Zeile unter dem Feld zeigt ihn an.
+- Grund für beides: Eigenschaften gehören dem Nutzer; das Modul schreibt sie bei der eigenen Instanz hier nicht mehr.
+
 ## 0.42.13 (2026-12-25)
 
 - **Behoben (virtueller Zähler): Ein einzelner Fehlwert eines Mitglieds bleibt nicht mehr dauerhaft in der Summe.** Meldete ein Mitglied einmal einen viel zu hohen Zählerstand, nahm der virtuelle Zähler ihn sofort an; kam der richtige Wert zurück, galt das nach 6 Stunden als Zählertausch und die Differenz stand für immer in der Summe. Jetzt wird ein Sprung um mehr als 100 kWh und mehr als 1 % des Zählerstands zurückgehalten und zählt erst, wenn der Zähler erneut gemeldet hat, der Stand noch so hoch ist und 6 Stunden vergangen sind (vom Stand 0 aus genügt die nächste Meldung).

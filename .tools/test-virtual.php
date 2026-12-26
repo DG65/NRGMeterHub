@@ -2642,8 +2642,9 @@ $el = $meterOptsEl();
 check('50b2: gewählter Wert fehlt im Cache (z. B. Zähler beim Anbieter seither entfernt): wird trotzdem angeboten, nicht verworfen', ($el['options'] ?? null) === [['caption' => 'SN12345 (SGM)', 'value' => 'm1'], ['caption' => 'SN67890 (SGM)', 'value' => 'm2'], ['caption' => 'm3', 'value' => 'm3']], json_encode($el['options'] ?? 'fehlt'));
 unset($GLOBALS['ATTR'][9200]['InexogyMeterOptions']);
 $src = mhub_source('MeterHub');
-$loginSrc = substr($src, strpos($src, 'public function InexogyLogin()'), strpos($src, "\n    public function", strpos($src, 'public function InexogyLogin()') + 10) - strpos($src, 'public function InexogyLogin()'));
-check('50b2: im Quelltext steht IPS_ApplyChanges() NACH jedem UpdateFormField()-Aufruf in InexogyLogin() (nicht davor)', strpos($loginSrc, 'IPS_ApplyChanges($this->InstanceID)') > strrpos($loginSrc, '$this->UpdateFormField('), $loginSrc);
+$a50 = strpos($src, 'private function RunInexogyLogin(');
+$loginSrc = substr($src, strpos($src, 'public function InexogyLogin()'), strpos($src, 'public function DiagnoseInexogyReadings()') - strpos($src, 'public function InexogyLogin()'));
+check('50b2: die Anmeldung schreibt keine Eigenschaft und ruft kein IPS_ApplyChanges() (SUITE.md 9l)', $a50 !== false && !str_contains($loginSrc, 'IPS_SetProperty(') && !str_contains($loginSrc, 'IPS_ApplyChanges($this->'), substr($loginSrc, 0, 200));
 
 unset($GLOBALS['ATTR'][9200]['InexogyToken']);
 IPS_SetProperty(9200, 'InexogyMeterID', '');
@@ -2912,6 +2913,32 @@ set_error_handler(function () { return true; }); // InexogyLogin() meldet per tr
 $vh->InexogyLogin();
 restore_error_handler();
 check('54j: „Anmelden" bei leerem Passwortfeld und gewähltem Tresor nutzt das Tresor-Passwort', $vh->handshakeCalls === $calls + 1 && ($GLOBALS['ATTR'][9300]['InexogyToken'] ?? '') === 'tok2' && $vh->clientStub->seen[1] === $PW54);
+
+// 54n: Anmeldefenster — Passwort kommt als Parameter und wird nirgends gespeichert (SUITE.md 9l)
+$propsBefore = $GLOBALS['PROP'][9300];
+$GLOBALS['FORMFIELDS'] = [];
+set_error_handler(function () { return true; });
+$vh->InexogyLoginWithPassword(' neu@example.invalid ', 'Popup-Geheim-1');
+restore_error_handler();
+check('54n: Anmeldefenster reicht E-Mail und Passwort an die Anmeldung', $vh->clientStub->seen === ['neu@example.invalid', 'Popup-Geheim-1'], json_encode($vh->clientStub->seen[0] ?? null));
+check('54n: keine Eigenschaft geändert, Passwort steht in keinem Attribut', $GLOBALS['PROP'][9300] === $propsBefore && !str_contains((string)json_encode($GLOBALS['ATTR'][9300]), 'Popup-Geheim-1'));
+check('54n: Passwortfeld wird geleert, E-Mail als Vorschlag ins Formular, Ergebnis in Fenster und Formular',
+    ($GLOBALS['FORMFIELDS']['InexogyLoginPassword']['value'] ?? null) === '' && ($GLOBALS['FORMFIELDS']['InexogyEmail']['value'] ?? '') === 'neu@example.invalid'
+    && str_starts_with($GLOBALS['FORMFIELDS']['InexogyLoginResult']['caption'] ?? '', '✅') && str_starts_with($GLOBALS['FORMFIELDS']['InexogyResult']['caption'] ?? '', '✅'));
+check('54n: die Meldungen enthalten das Passwort nicht', !str_contains((string)json_encode($GLOBALS['FORMFIELDS']), 'Popup-Geheim-1'));
+IPS_SetProperty(9300, 'InexogyPassword', 'Alt-Gespeichert');
+IPS_SetProperty(9300, 'InexogyEmail', 'alt@example.invalid');
+set_error_handler(function () { return true; });
+$vh->InexogyLogin();
+restore_error_handler();
+check('54n: Altbestand — MHUB_InexogyLogin() ohne Parameter nutzt das früher gespeicherte Passwort und lässt die Eigenschaft stehen', $vh->clientStub->seen[1] === 'Alt-Gespeichert' && $GLOBALS['PROP'][9300]['InexogyPassword'] === 'Alt-Gespeichert');
+$formOf = function () use ($vh) { return json_decode(cf($vh), true); };
+$f54 = $formOf();
+$popup = $findEl($f54['elements'], 'InexogyLoginButton');
+check('54n: Formular — PopupButton, der das Passwort als Parameter übergibt', ($popup['type'] ?? '') === 'PopupButton' && str_contains((string)json_encode($popup['popup']['items'] ?? []), 'MHUB_InexogyLoginWithPassword($id, $InexogyLoginEmail, $InexogyLoginPassword);'), json_encode($popup));
+check('54n: Formular — das alte Passwortfeld erscheint nur noch, solange etwas darin steht', ($findEl($f54['elements'], 'InexogyPassword')['visible'] ?? null) === ($vh->ReadPropertyString('Meter') === 'inexogy'));
+IPS_SetProperty(9300, 'InexogyPassword', '');
+check('54n: Formular — ohne alten Wert ausgeblendet', ($findEl($formOf()['elements'], 'InexogyPassword')['visible'] ?? null) === false);
 
 // Formular: Felder vorhanden, nur bei Cloud-Zählern sichtbar
 $sv = $line50('direct', 'inexogy', 'SecretsStatusLine');

@@ -332,14 +332,14 @@ trait MHUB_InexogyCloud
     private function InexogyStatusLine(): string
     {
         if ($this->ReadAttributeString('InexogyToken') === '') {
-            return MHUB_Text::t('⛔ Not logged in yet — enter the e-mail and password of the Inexogy account and click "Log in and fetch meters". Without a login this instance reads nothing.');
+            return MHUB_Text::t('⛔ Not logged in yet — click "Log in and fetch meters" and enter the e-mail and password of the Inexogy account there. Without a login this instance reads nothing.');
         }
         $uid = $this->ReadPropertyString('InexogyMeterID');
         if ($uid === '') {
             return MHUB_Text::t('⚠️ Logged in to Inexogy (access token stored), but no meter UID selected yet — select a meter below and apply.');
         }
         if ($this->ReadAttributeBoolean('InexogyAuthRejected')) {
-            return MHUB_Text::t('⚠️ Inexogy rejects the stored access token (HTTP 401) — according to the Inexogy documentation it can become invalid, and the login must then be repeated. Enter e-mail and password below, "Apply changes", then "Log in and fetch meters". Until then this instance reads nothing (meter UID %s stays stored).', $uid) . ($this->SecretsConfigured() ? $this->AutoReloginHint() : $this->SecretsTip());
+            return MHUB_Text::t('⚠️ Inexogy rejects the stored access token (HTTP 401) — according to the Inexogy documentation it can become invalid, and the login must then be repeated. Click "Log in and fetch meters" and enter e-mail and password there. Until then this instance reads nothing (meter UID %s stays stored).', $uid) . ($this->SecretsConfigured() ? $this->AutoReloginHint() : $this->SecretsTip());
         }
         $inst = function_exists('IPS_GetInstance') ? @IPS_GetInstance($this->InstanceID) : [];
         $status = (int)($inst['InstanceStatus'] ?? 0);
