@@ -2,6 +2,10 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.42.15 (2026-12-27)
+
+- **Die Meldung „Gerät nicht erreichbar“ nennt jetzt den Grund** (Protokoll und Formular): Verbindung abgelehnt, keine Verbindung innerhalb der Wartezeit, verbunden aber keine Antwort, Verbindung vom Gerät abgebrochen oder Anfrage nicht gesendet. Bei Tasmota steht die Netzwerkfehlermeldung dabei. Es ist der Grund beim dritten Lesezyklus ohne Antwort.
+
 ## 0.42.14 (2026-12-26)
 
 - **Geändert: Das Inexogy-Passwort ist keine Einstellung der Instanz mehr.** Du gibst es im Fenster ein, das sich mit „Anmelden und Zähler abrufen“ öffnet; es wird nur für diese Anmeldung verwendet. Bisher stand es bis zur Anmeldung in der Konfiguration. Neu für Skripte: `MHUB_InexogyLoginWithPassword($id, $email, $passwort)`; `MHUB_InexogyLogin($id)` bleibt (Tresor oder früher gespeichertes Passwort).

@@ -305,7 +305,7 @@ panel "Data points" (available on the Shelly Pro 3EM).
 
 ## Device not reachable (from 0.42.7)
 
-If a meter addressed by IP (Modbus TCP direct or HTTP) does not answer, the instance goes to error status 201 at once and no values are written anew. From the third read cycle without an answer in a row, the form also shows a line ("Device at … not reachable (since …)") and a message is written to the log; a second message follows when the device answers again. The most common cause: the router has given the device a new address — a fixed address in the router avoids this. The virtual meter keeps calculating with the last values, names in its check which member reports an error, and writes it to the log once.
+If a meter addressed by IP (Modbus TCP direct or HTTP) does not answer, the instance goes to error status 201 at once and no values are written anew. From the third read cycle without an answer in a row, the form also shows a line ("Device at … not reachable (since …)") and a message is written to the log. Since 0.42.15 both name the reason, for example "connection refused" or "connected, but no answer within the time limit"; a second message follows when the device answers again. The most common cause: the router has given the device a new address — a fixed address in the router avoids this. The virtual meter keeps calculating with the last values, names in its check which member reports an error, and writes it to the log once.
 
 ## Sign convention
 

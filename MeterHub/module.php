@@ -4242,13 +4242,15 @@ class MeterHub extends IPSModule
         $driver = $this->GetDriver();
         $ok     = false;
         $noAnswer = false;
+        $reason = '';
         // Stolperstein 31: Lesen und Sollwert-Schreiben laufen unter derselben Sperre je Instanz (Modbus-Zähler);
         // bekommt der Lesezyklus die Sperre nicht, fällt er aus — ohne Fehlermeldung.
-        $ran = $this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use ($driver, &$ok, &$noAnswer) {
+        $ran = $this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use ($driver, &$ok, &$noAnswer, &$reason) {
             $mb = $this->GetTransport();
             $ok = $driver->readFast($mb, $this);
             // Vor dem Sollwert-Schreiben festhalten, sonst überschreibt dessen Ergebnis den Grund.
             $noAnswer = !$ok && $this->UsesIpAddress() && $this->NoAnswer($mb);
+            $reason = $noAnswer ? $this->NoAnswerReason($mb) : '';
             // Schreibzyklus direkt im Anschluss an den Lesezyklus — kein
             // eigener Timer nötig. Läuft bei JEDEM Takt, auch ohne geänderten
             // Zielwert (siehe Klassenkommentar MHUB_BlueLogRpcDriver: das
@@ -4272,7 +4274,7 @@ class MeterHub extends IPSModule
             return;
         }
         $this->SetStatus($ok ? 102 : 201);
-        $this->NoteReachability($noAnswer);
+        $this->NoteReachability($noAnswer, $reason);
         // Sammel-Variablen nur nach erfolgreichem Lesen: sonst bekämen stehengebliebene Werte einen frischen Zeitstempel.
         $this->SetBuffer('LastReadOk', $ok ? '1' : '0');
         if ($ok) {
@@ -4301,11 +4303,43 @@ class MeterHub extends IPSModule
         return false;
     }
 
+    /** Warum keine Antwort kam, als Text für die Meldung „nicht erreichbar“ ('' = unbekannt). */
+    private function NoAnswerReason($mb): string
+    {
+        if ($mb instanceof MHUB_TasmotaClient) {
+            return $mb->getLastError();
+        }
+        if (!$mb instanceof MHUB_ModbusTcpClient) {
+            return '';
+        }
+        switch ($mb->lastError) {
+            case 'connect':
+                $no = (int)$mb->lastErrno;
+                // Fehlernummern je Betriebssystem (macOS, Linux, Windows); der Fehlertext kann auf Windows in einer
+                // anderen Sprache und Kodierung kommen und wird dann weggelassen.
+                if (in_array($no, [61, 111, 10061], true)) {
+                    return MHUB_Text::t('connection refused');
+                }
+                $text = preg_match('//u', (string)$mb->lastErrstr) === 1 ? (string)$mb->lastErrstr : '';
+                if (in_array($no, [60, 110, 10060], true) || stripos($text, 'timed out') !== false) {
+                    return MHUB_Text::t('no connection within the time limit');
+                }
+                return MHUB_Text::t('no connection') . ($text !== '' ? ' (' . $no . ': ' . $text . ')' : '');
+            case 'timeout':
+                return MHUB_Text::t('connected, but no answer within the time limit');
+            case 'eof':
+                return MHUB_Text::t('the device closed the connection');
+            case 'write':
+                return MHUB_Text::t('the request could not be sent');
+        }
+        return '';
+    }
+
     /** Ab wie vielen Lesezyklen ohne Antwort in Folge gemeldet wird (ein einzelner Aussetzer ist noch kein Adresswechsel). */
     const UNREACHABLE_AFTER = 3;
 
     /** Nach jedem Lesezyklus: Ausfall erst ab dem dritten Mal melden (einmal ins Protokoll), Wiederkehr ebenfalls einmal. */
-    private function NoteReachability(bool $noAnswer): void
+    private function NoteReachability(bool $noAnswer, string $reason = ''): void
     {
         $known = $this->UnreachableState();
         if (!$noAnswer || !$this->UsesIpAddress()) {
@@ -4332,8 +4366,8 @@ class MeterHub extends IPSModule
         }
         $host  = trim($this->ReadPropertyString('Host'));
         $since = (int)$this->GetBuffer('NoAnswerSince');
-        $this->WriteAttributeString('Unreachable', (string)json_encode(['host' => $host, 'since' => $since]));
-        $this->LogMessage($this->UnreachableText($host, $since), KL_WARNING);
+        $this->WriteAttributeString('Unreachable', (string)json_encode(['host' => $host, 'since' => $since, 'reason' => $reason]));
+        $this->LogMessage($this->UnreachableText($host, $since, $reason), KL_WARNING);
     }
 
     /** Gemerkter Ausfall, nur solange er zur eingestellten Adresse gehört (nach einem Adresswechsel zählt neu). */
@@ -4343,11 +4377,14 @@ class MeterHub extends IPSModule
         if (!is_array($d) || !isset($d['host'], $d['since']) || $d['host'] !== trim($this->ReadPropertyString('Host'))) {
             return null;
         }
-        return ['host' => (string)$d['host'], 'since' => (int)$d['since']];
+        return ['host' => (string)$d['host'], 'since' => (int)$d['since'], 'reason' => (string)($d['reason'] ?? '')];
     }
 
-    private function UnreachableText(string $host, int $since): string
+    private function UnreachableText(string $host, int $since, string $reason): string
     {
+        if ($reason !== '') {
+            return MHUB_Text::t('⚠️ Device at %s not reachable (since %s). Reason: %s. Has the address changed? A fixed address in the router is recommended.', $host, date('d.m.Y H:i', $since), $reason);
+        }
         return MHUB_Text::t('⚠️ Device at %s not reachable (since %s). Has the address changed? A fixed address in the router is recommended.', $host, date('d.m.Y H:i', $since));
     }
 
@@ -5919,7 +5956,7 @@ The function is still set to "none" there — deliberately, because otherwise th
     {
         $state = ($this->ReadPropertyBoolean('Active') && $this->UsesIpAddress()) ? $this->UnreachableState() : null;
         return ['type' => 'Label', 'name' => 'UnreachableLine', 'visible' => $state !== null,
-            'caption' => $state !== null ? $this->UnreachableText($state['host'], $state['since']) : ''];
+            'caption' => $state !== null ? $this->UnreachableText($state['host'], $state['since'], $state['reason']) : ''];
     }
 
     private function ArchiveStatusLine(): string

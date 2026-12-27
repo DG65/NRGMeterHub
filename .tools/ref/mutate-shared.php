@@ -60,7 +60,7 @@ $add('Status 104: folgt nicht dem gespeicherten Stand (immer „Verbindung einst
 $add('401: keine Wartezeit', 'private const INEXOGY_REJECT_HOLD_SEC = 300;', 'private const INEXOGY_REJECT_HOLD_SEC = 0;', $M0);
 $add('401: Erfolg setzt die Wartezeit nicht zurück', "if (\$this->GetBuffer('InexogyRejectedSince') !== '') {", 'if (false) {', $M0);
 $add('401: Beginn wird nicht gemerkt', "\$this->SetBuffer('InexogyRejectedSince', (string)\$since);", ';', $M0);
-$add('401: „Übernehmen“ setzt die Wartezeit nicht zurück', "\$this->SetBuffer('InexogyRejectedSince', '');\n        \$this->CreateProfiles();", '$this->CreateProfiles();', $M0);
+$add('401: „Übernehmen“ setzt die Wartezeit nicht zurück', "\$this->SetBuffer('InexogyRejectedSince', '');\n        // Wurde Zielwert", '// Wurde Zielwert', $M0);
 $add('401: Anmeldung setzt die Wartezeit nicht zurück', "\$this->WriteAttributeBoolean('InexogyAuthRejected', false);\n        \$this->SetBuffer('InexogyRejectedSince', '');", "\$this->WriteAttributeBoolean('InexogyAuthRejected', false);", 'libs/MeterHubInexogy.php');
 $add('401: anderer Fehler setzt wieder zurück', "if (\$client->getLastHttpCode() === 401) {\n                \$hub->NoteInexogyAuth(true);\n            }", '$hub->NoteInexogyAuth($client->getLastHttpCode() === 401);', $M0);
 // Fachpanels und Lizenzhinweis

@@ -577,7 +577,7 @@ für den OAuth-1.0a-Handshake, danach nur Consumer-/Access-Token in Attributen. 
 etwas darin steht. Weil danach kein `IPS_ApplyChanges()` mehr folgt, startet `RunInexogyLogin()` die Takte
 selbst (`StartPolling()`). Ebenso hält `SetBlueLogTarget()` den Zielwert im Attribut `BlueLogTarget` (gilt,
 solange Feld und Sollwert-Modus unverändert sind; `ForgetStaleTarget()` in `ApplyChanges()` verhindert, dass er
-später wieder auflebt). **Offen:** Das Anmeldefenster ist noch nicht an einer Konsole geprüft. MeterHubVirtual
+später wieder auflebt). Das Anmeldefenster hat Dietmar am 26.12.2026 an der Konsole bestätigt. MeterHubVirtual
 schreibt seine eigenen Eigenschaften weiterhin (Kachel, „Gerät hinzufügen“, Umstellen auf den Objektbaum) —
 Umbau nur nach Dietmars Entscheidung.
 

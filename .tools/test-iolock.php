@@ -102,7 +102,7 @@ if (in_array('--mutations', $argv ?? [], true)) {
         'Fehlerzähler zählt nicht' => ["SetValueInteger(\$count, (int)GetValueInteger(\$count) + 1);", ";"],
         'Fehlerzeit wird nicht gesetzt' => ["\$this->SetVarInt('ctl_write_fail_time', time());", ";"],
         'Protokolleintrag nicht gedrosselt' => ["if (time() - (int)\$this->GetBuffer('WriteFailLogTs') >= 60) {", "if (true) {"],
-        'ReadFast ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (\$driver, &\$ok, &\$noAnswer) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (\$driver, &\$ok, &\$noAnswer) {"],
+        'ReadFast ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (\$driver, &\$ok, &\$noAnswer, &\$reason) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (\$driver, &\$ok, &\$noAnswer, &\$reason) {"],
         'ReadSlow ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (\$driver) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (\$driver) {"],
         'TestConnection ohne Sperre' => ["\$ran = \$this->RunLocked(self::LOCK_WAIT_READ_MS, false, function () use (&\$mb, &\$ok) {", "\$ran = (function (\$w, \$m, \$fn) { \$fn(); return true; })(0, false, function () use (&\$mb, &\$ok) {"],
         'SetBlueLogTarget ohne Sperre' => ["\$this->RunLocked(self::LOCK_WAIT_WRITE_MS, true, function () use (\$driver, &\$ok) {", "(function (\$w, \$m, \$fn) { \$fn(); return true; })(0, true, function () use (\$driver, &\$ok) {"],
@@ -125,7 +125,8 @@ if (in_array('--mutations', $argv ?? [], true)) {
         'RPC: PV-Zuordnung auch ohne die Variable' => ["&& \$this->ReadPropertyString('Meter') === 'bluelog_rpc' && \$this->FindVarByIdent('power_inverters'))", "&& \$this->ReadPropertyString('Meter') === 'bluelog_rpc')"],
         'RPC: jede Funktion nimmt die Wechselrichter-Summe' => ["\$totalPower = (\$this->ReadPropertyString('FuncTotal') === 'pv' && ", "\$totalPower = (true && "],
         'Ausfall: schon beim ersten Mal melden' => ["const UNREACHABLE_AFTER = 3;", "const UNREACHABLE_AFTER = 1;"],
-        'Ausfall: nie melden' => ["\$this->LogMessage(\$this->UnreachableText(\$host, \$since), KL_WARNING);", ";"],
+        'Ausfall: nie melden' => ["\$this->LogMessage(\$this->UnreachableText(\$host, \$since, \$reason), KL_WARNING);", ";"],
+        'Ausfall: Grund geht verloren' => ["\$reason = \$noAnswer ? \$this->NoAnswerReason(\$mb) : '';", "\$reason = '';"],
         'Ausfall: Wiederkehr nicht gemeldet' => ["\$this->LogMessage(MHUB_Text::t('The device at %s answers again (it did not since %s).', \$known['host'], date('d.m.Y H:i', \$known['since'])), KL_NOTIFY);", ";"],
         'Ausfall: jede Antwortlosigkeit auch bei Cloud' => ["if (!\$noAnswer || !\$this->UsesIpAddress()) {", "if (!\$noAnswer) {"],
         'Ausfall: Ausnahme zählt mit' => ["\n            return in_array(\$mb->lastError, ['connect', 'write', 'eof', 'timeout'], true);", "\n            return true;"],
@@ -634,6 +635,8 @@ check('7a: zwei Fehlversuche: noch keine Meldung, aber sofort Status 201', $stat
 check('7b: fehlgeschlagenes Lesen schreibt die Sammel-Variable NICHT neu', (float)GetValue(402) === -1.0);
 $h7->ReadFast();
 check('7c: dritter Fehlversuch: gemerkt (Host + Zeitpunkt) und einmal ins Protokoll', is_array($state()) && $state()['host'] === '127.0.0.1' && $state()['since'] > 0 && count($GLOBALS['LOG']) === 1 && lastLogContains('127.0.0.1'), json_encode($GLOBALS['LOG']));
+check('7c2: die Meldung nennt den Grund (abgelehnte Verbindung)', lastLogContains('Grund: Verbindung abgelehnt.') && ($state()['reason'] ?? '') === 'Verbindung abgelehnt', json_encode($GLOBALS['LOG'], JSON_UNESCAPED_UNICODE));
+check('7c3: auch die Formularzeile nennt ihn', strpos(priv($h7, 'UnreachableLine')['caption'], 'Grund: Verbindung abgelehnt.') !== false);
 $h7->ReadFast(); $h7->ReadFast();
 check('7d: danach keine weiteren Meldungen', count($GLOBALS['LOG']) === 1);
 $line = priv($h7, 'UnreachableLine');
@@ -676,6 +679,15 @@ try {
     $r7p2 = priv($h7, 'NoAnswer', new MHUB_InexogyClient()) === false && priv($h7, 'NoAnswer', new MHUB_ShellyMqttClient(0, 'x', 0)) === false && priv($h7, 'NoAnswer', new stdClass()) === false && priv($h7, 'NoAnswer', null) === false;
     $e7p2 = '';
 } catch (\Throwable $e) { $r7p2 = false; $e7p2 = $e->getMessage(); }
+$why = function (string $err, int $no = 0, string $str = '') use ($h7, $mbWith) { $c = $mbWith($err); $c->lastErrno = $no; $c->lastErrstr = $str; return priv($h7, 'NoAnswerReason', $c); };
+check('7p3: Grund je Fehlerart', $why('connect', 111, 'Connection refused') === 'Verbindung abgelehnt' && $why('connect', 10061, "\xfc") === 'Verbindung abgelehnt'
+    && $why('connect', 110, 'Connection timed out') === 'keine Verbindung innerhalb der Wartezeit' && $why('connect', 0, 'Operation timed out') === 'keine Verbindung innerhalb der Wartezeit'
+    && $why('connect', 113, 'No route to host') === 'keine Verbindung (113: No route to host)' && $why('connect', 10065, "\xfc") === 'keine Verbindung'
+    && $why('timeout') === 'verbunden, aber keine Antwort innerhalb der Wartezeit' && $why('eof') === 'das Gerät hat die Verbindung abgebrochen'
+    && $why('write') === 'die Anfrage konnte nicht gesendet werden' && $why('') === '' && priv($h7, 'NoAnswerReason', new stdClass()) === '');
+$h7->WriteAttributeString('Unreachable', json_encode(['host' => '127.0.0.1', 'since' => time()]));
+check('7p4: gemerkter Ausfall ohne Grund (aus 0.42.14): Zeile wie bisher', strpos(priv($h7, 'UnreachableLine')['caption'], '127.0.0.1') !== false && strpos(priv($h7, 'UnreachableLine')['caption'], 'Grund:') === false);
+$h7->WriteAttributeString('Unreachable', '');
 check('7p2: Clients ohne öffentliche Fehlerursache (Cloud, MQTT, Gateway) und Fremdobjekte: nie „keine Antwort“, kein Fehler', $r7p2, $e7p2);
 $tc = new MHUB_TasmotaClient('127.0.0.1', 1, 1.0);
 $tc->getSensors();
