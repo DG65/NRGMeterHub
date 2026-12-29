@@ -379,6 +379,7 @@ foreach (array_keys($drivers) as $meter) {
     $attrs = [];
     if ($meter === 'inexogy') { $props['InexogyMeterID'] = 'abc'; $attrs['InexogyToken'] = 'tok'; }
     if ($meter === 'shelly_mqtt') { $props['MqttBridgeID'] = 77; $props['MqttTopic'] = 'shellies/x'; }
+    if ($meter === 'sma_speedwire') { $props['SmaBridgeID'] = 77; }
     $h = newHub($props, $attrs);
     $types[$meter] = applyAndRecord($h, true);
 }

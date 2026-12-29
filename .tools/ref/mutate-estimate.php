@@ -163,7 +163,7 @@ X, $M);
 $tests = ['test-estimate-engine.php', 'test-estimate.php', 'test-i18n.php'];
 function copyAll(string $root, string $dest, string $target, string $content): void
 {
-    foreach (['MeterHub', 'MeterHubVirtual', 'MeterHubDiscovery', 'MeterHubBridge', 'MeterHubMqttBridge', 'MeterHubEstimate', 'libs', '.tools', '.tools/fixtures', '.tools/fixtures/powercalc'] as $dir) {
+    foreach (['MeterHub', 'MeterHubVirtual', 'MeterHubDiscovery', 'MeterHubBridge', 'MeterHubMqttBridge', 'MeterHubSpeedwireBridge', 'MeterHubEstimate', 'libs', '.tools', '.tools/fixtures', '.tools/fixtures/powercalc'] as $dir) {
         @mkdir("$dest/$dir", 0777, true);
         foreach (glob("$root/$dir/*") as $f) { if (is_file($f)) { copy($f, "$dest/$dir/" . basename($f)); } }
     }

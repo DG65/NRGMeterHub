@@ -1,0 +1,21 @@
+{
+    "translations": {
+        "de": {
+            "MeterHubSpeedwireBridge": "NRG-Stack MeterHub Brücke (SMA Speedwire)",
+            "⚠️ Not connected to a Multicast Socket yet — choose or create one under the connection of this instance. Until then this bridge receives nothing.": "⚠️ Noch mit keinem Multicast Socket verbunden — bei der Verbindung dieser Instanz einen wählen oder anlegen. Bis dahin empfängt diese Brücke nichts.",
+            "⚠️ The Multicast Socket is not active (status %s) — open it and switch it on.": "⚠️ Der Multicast Socket ist nicht aktiv (Status %s) — ihn öffnen und einschalten.",
+            "⚠️ Nothing received yet. The Home Manager or Energy Meter must be in the same network as Symcon (multicast does not cross routers). Reopen this form after a few seconds.": "⚠️ Noch nichts empfangen. Home Manager oder Energy Meter müssen im selben Netz wie Symcon sein (Multicast überquert keine Router). Dieses Formular nach ein paar Sekunden neu öffnen.",
+            "✅ Receiving %d SMA device(s).": "✅ Empfange %d SMA-Gerät(e).",
+            "%d W": "%d W",
+            "%d s ago": "vor %d s",
+            "This bridge listens to the values that an SMA Sunny Home Manager 2.0 or SMA Energy Meter sends into the network by itself. Nothing has to be switched on at the device. Create a MeterHub instance with the meter type \"SMA Home Manager / Energy Meter\" to get the values.": "Diese Brücke hört die Werte mit, die ein SMA Sunny Home Manager 2.0 oder SMA Energy Meter von selbst ins Netzwerk sendet. Am Gerät muss dafür nichts eingeschaltet werden. Für die Werte eine MeterHub-Instanz mit der Zählerart „SMA Home Manager / Energy Meter“ anlegen.",
+            "Received devices": "Empfangene Geräte",
+            "Serial number": "Seriennummer",
+            "Power (+ = import)": "Leistung (+ = Bezug)",
+            "Last message": "Letzte Nachricht",
+            "🧪 Experimental: built from the SMA protocol description, not yet confirmed on a device. The bridge only listens — it sends nothing and switches nothing.": "🧪 Experimentell: nach der Protokollbeschreibung von SMA gebaut, noch an keinem Gerät bestätigt. Die Brücke hört nur zu — sie sendet nichts und schaltet nichts.",
+            "Listening on the Multicast Socket.": "Hört am Multicast Socket zu.",
+            "No active Multicast Socket connected.": "Kein aktiver Multicast Socket verbunden."
+        }
+    }
+}

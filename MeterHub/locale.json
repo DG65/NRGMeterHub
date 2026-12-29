@@ -1,6 +1,19 @@
 {
     "translations": {
         "de": {
+            "SMA Home Manager / Energy Meter (experimental)": "SMA Home Manager / Energy Meter (experimentell)",
+            "No SMA Speedwire bridge selected.": "Keine SMA-Speedwire-Brücke gewählt.",
+            "The selected SMA Speedwire bridge does not exist.": "Die gewählte SMA-Speedwire-Brücke gibt es nicht.",
+            "The bridge is not connected to a Multicast Socket.": "Die Brücke ist mit keinem Multicast Socket verbunden.",
+            "The Multicast Socket is not active.": "Der Multicast Socket ist nicht aktiv.",
+            "Several SMA devices are sending — enter the serial number of the one to read (received: %s).": "Es senden mehrere SMA-Geräte — die Seriennummer des gewünschten eintragen (empfangen: %s).",
+            "Nothing received from serial number %s (received: %s).": "Von der Seriennummer %s wurde nichts empfangen (empfangen: %s).",
+            "Nothing received yet — is the Home Manager or Energy Meter in the same network as Symcon?": "Noch nichts empfangen — ist der Home Manager bzw. Energy Meter im selben Netz wie Symcon?",
+            "🧪 SMA Home Manager 2.0 / Energy Meter (experimental): the device sends its values into the network by itself, MeterHub only listens through the bridge — nothing is switched on at the device and nothing is written. Device and Symcon must be in the same network.": "🧪 SMA Home Manager 2.0 / Energy Meter (experimentell): Das Gerät sendet seine Werte von selbst ins Netzwerk, MeterHub hört nur über die Brücke mit — am Gerät muss nichts eingeschaltet werden, und es wird nichts geschrieben. Gerät und Symcon müssen im selben Netz sein.",
+            "NRG-Stack MeterHub bridge (SMA Speedwire)": "NRG-Stack MeterHub Brücke (SMA Speedwire)",
+            "Serial number (empty = the only device received)": "Seriennummer (leer = das einzige empfangene Gerät)",
+            "⛔ No SMA Speedwire bridge — create one instance \"NRG-Stack MeterHub bridge (SMA Speedwire)\" (if there are several, select one here). Without it this instance reads nothing.": "⛔ Keine SMA-Speedwire-Brücke — eine Instanz „NRG-Stack MeterHub Brücke (SMA Speedwire)“ anlegen (bei mehreren hier eine wählen). Ohne sie liest diese Instanz nichts.",
+            "✅ Bridge %s receives the device with serial number %s (last message %d s ago).": "✅ Brücke %s empfängt das Gerät mit der Seriennummer %s (letzte Nachricht vor %d s).",
             "No sensor data in the response — does the device have a sensor or an SML script?": "Keine Sensordaten in der Antwort — hat das Gerät einen Sensor oder ein SML-Skript?",
             "The device asks for a web password. Enter it in the form (field \"Web password\") and click \"Save password\".": "Das Gerät verlangt ein Web-Passwort. Im Formular eintragen (Feld „Web-Passwort des Geräts“) und „Passwort speichern“ klicken.",
             "The device rejected the web password — please check it in the form and save it again.": "Das Gerät hat das Web-Passwort abgelehnt — bitte im Formular prüfen und erneut speichern.",

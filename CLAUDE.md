@@ -1891,6 +1891,23 @@ Slashes im Topic maskiert (Filter erlaubt beides, HeishaMon-Erfahrung), Payload-
 Beim ersten echten Test zuerst die Debug-Ausgabe der Brücke ansehen (`SendDebug 'Receive <topic>'`).
 Mutationsprobe: Zusammenführen durch Ersetzen → zwei Prüfungen schlagen an.
 
+## SMA Home Manager / Energy Meter über Speedwire, experimentell (0.43.0, 29.12.2026)
+
+Auftrag Dietmar (erster Tester: sein Nachbar mit Sunny Home Manager 2.0), ausdrücklich ohne Ankündigung: kein
+Forumsbeitrag, kein Eintrag im „Neu“-Panel. Modul `MeterHubSpeedwireBridge` (Präfix `MHUBS`, GUID
+`{1D59CF46-3386-4A9D-A707-19742E592081}`, Elternteil Multicast Socket) + Zählertyp `sma_speedwire`
+(`SPEEDWIRE_METERS`/`IsSpeedwireMeter()`); der Hub fragt `MHUBS_GetDevice($id, $serial)` im eigenen Takt ab.
+
+**Speedwire, nicht Modbus:** Die Modbus-Schnittstelle des HM 2.0 (SMA „HM-20-Modbus-NSD-TI“) ist für die
+Fernsteuerung durch Netzbetreiber gedacht, muss im Sunny Portal freigeschaltet werden und hat schreibbare
+Sollwertregister; nicht dafür verwenden. **Protokoll:** SMA „EMETER-Protocol-TI-en-10“, Protokoll-ID 0x6069,
+Kennung [Kanal, Größe, Art, Tarif], Art 4 = 4 Byte Momentanwert, Art 8 = 8 Byte Zähler in Ws; Bezug und
+Einspeisung sind getrennte Größen (1/2, je Phase 21/22, 41/42, 61/62). Frequenz (14) steht nicht in der
+Beschreibung. Widerspruch dort: Text sagt 0,1 W, das Beispiel liest wie 1 W — umgesetzt ist 0,1 W.
+**Noch an keinem Gerät gelaufen:** Kodierung des Empfangspuffers, Auflösung, Kanalnummer (0 oder 1), ob das
+Symcon-Modul von bumaas am selben Multicast Socket mitlaufen kann. Beim ersten Test zuerst gegen das Sunny
+Portal vergleichen. Prüfstand `.tools/test-sma-speedwire.php` (Telegramme nach Beschreibung gebaut).
+
 ## Rückschrittschutz für Mitgliedszähler und Neuaggregation (0.40.0, 18.11.2026)
 
 **Auslöser (EMS, Privat):** Die virtuelle Instanz „Außen“ (Licht-Gruppe) hatte als einziges Mitglied mit Zähler eine Z-Wave-Steckdose, deren kWh-Wert jede Stunde von 0,01 auf 0 und zurück sprang; die Summe folgte, das Archiv (Aggregation „Zähler“) zählte 0,14 kWh Verbrauch am Tag. **Regel:** Ein kumulativer Zählerstand läuft nie rückwärts, auch nicht als Mitglied eines virtuellen Zählers. `MeterHubVirtual::MemberGuardStep()` (rein, ohne Symcon-Aufrufe) hält den höchsten angenommenen Stand je Mitglied (Attribut `MemberGuard`, `{<id>: {a, o, t}}`); ein niedrigerer Wert wird nicht übernommen. **Bleibt er `MEMBER_RESET_HOLD_SEC` (6 h) ununterbrochen niedriger, gilt er als Zählertausch:** der Ausgleich `o` hält die Summe stetig, der Verbrauch dieser Stunden geht verloren (ein echter Tausch ist von einem Aussetzer nicht zu unterscheiden). Nur für Bezug/Einspeisung, nie für die Leistung; Schalter `MemberCounterGuard` (Standard an) im Panel „Berechnung“. **Nicht verwechseln** mit `ContinuityStep()` (stetige Summe bei geänderter ZUSAMMENSETZUNG) und mit `CounterGuardStep()` (echte MeterHub-Zähler, 30 Lesungen in Folge, dort ohne Zeitbezug).

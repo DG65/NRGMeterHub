@@ -4177,6 +4177,158 @@
                 ]
             }
         },
+        "sma_speedwire": {
+            "status": 102,
+            "timers": {
+                "FastTimer": 10000,
+                "SlowTimer": 60000
+            },
+            "transporte": 0,
+            "schreibzugriffe": [],
+            "sperre": "",
+            "protokoll": [],
+            "warnungen": [],
+            "variablen": {
+                "connected": [
+                    "Verbindung",
+                    0,
+                    "~Alert.Reversed",
+                    "angelegt_als_4"
+                ],
+                "current_avg": [
+                    "Strom Ø",
+                    2,
+                    "NRG.Ampere",
+                    "angelegt_als_6"
+                ],
+                "energy_export": [
+                    "Wirkarbeit Abgabe",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_3"
+                ],
+                "energy_export_l1": [
+                    "Wirkarbeit Abgabe L1",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_19"
+                ],
+                "energy_export_l2": [
+                    "Wirkarbeit Abgabe L2",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_21"
+                ],
+                "energy_export_l3": [
+                    "Wirkarbeit Abgabe L3",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_23"
+                ],
+                "energy_import": [
+                    "Wirkarbeit Bezug",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_2"
+                ],
+                "energy_import_l1": [
+                    "Wirkarbeit Bezug L1",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_18"
+                ],
+                "energy_import_l2": [
+                    "Wirkarbeit Bezug L2",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_20"
+                ],
+                "energy_import_l3": [
+                    "Wirkarbeit Bezug L3",
+                    2,
+                    "NRG.kWh",
+                    "angelegt_als_22"
+                ],
+                "frequency": [
+                    "Frequenz",
+                    2,
+                    "MHB.Hz",
+                    "angelegt_als_7"
+                ],
+                "i_l1": [
+                    "Strom L1",
+                    2,
+                    "NRG.Ampere",
+                    "angelegt_als_15"
+                ],
+                "i_l2": [
+                    "Strom L2",
+                    2,
+                    "NRG.Ampere",
+                    "angelegt_als_16"
+                ],
+                "i_l3": [
+                    "Strom L3",
+                    2,
+                    "NRG.Ampere",
+                    "angelegt_als_17"
+                ],
+                "p_l1": [
+                    "Wirkleistung L1",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_9"
+                ],
+                "p_l2": [
+                    "Wirkleistung L2",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_10"
+                ],
+                "p_l3": [
+                    "Wirkleistung L3",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_11"
+                ],
+                "pf_total": [
+                    "Leistungsfaktor gesamt",
+                    2,
+                    "MHB.PF",
+                    "angelegt_als_8"
+                ],
+                "power_total": [
+                    "Wirkleistung gesamt",
+                    2,
+                    "NRG.Watt",
+                    "angelegt_als_1"
+                ],
+                "u_l1_n": [
+                    "Spannung L1",
+                    2,
+                    "NRG.Volt",
+                    "angelegt_als_12"
+                ],
+                "u_l2_n": [
+                    "Spannung L2",
+                    2,
+                    "NRG.Volt",
+                    "angelegt_als_13"
+                ],
+                "u_l3_n": [
+                    "Spannung L3",
+                    2,
+                    "NRG.Volt",
+                    "angelegt_als_14"
+                ],
+                "voltage_avg": [
+                    "Spannung Ø",
+                    2,
+                    "NRG.Volt",
+                    "angelegt_als_5"
+                ]
+            }
+        },
         "inexogy": {
             "status": 102,
             "timers": {
@@ -5302,7 +5454,7 @@
             "schreibzugriffe": [],
             "sperre": "",
             "protokoll": [
-                "„Bezug/Einspeisung vertauscht\" eingeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10326 ↔ #10327, #10354 ↔ #10355). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
+                "„Bezug/Einspeisung vertauscht\" eingeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10349 ↔ #10350, #10377 ↔ #10378). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
             ],
             "warnungen": [],
             "variablen": {
@@ -5522,7 +5674,7 @@
             "schreibzugriffe": [],
             "sperre": "",
             "protokoll": [
-                "„Bezug/Einspeisung vertauscht\" ausgeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10327 ↔ #10326, #10355 ↔ #10354). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
+                "„Bezug/Einspeisung vertauscht\" ausgeschaltet — die Energiezähler-Variablen haben ihre Rolle getauscht (#10350 ↔ #10349, #10378 ↔ #10377). Jede zählt ohne Sprung weiter, die Bezeichnungen passen zur neuen Richtung. Skripte mit fest eingetragenen Variablen-IDs bitte prüfen."
             ],
             "warnungen": [],
             "variablen": {

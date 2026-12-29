@@ -156,7 +156,9 @@ $gm('Einphasig nimmt die Cloud-Liste', 'IsSinglePhaseType', 'self::SINGLE_PHASE_
 $gm('Übergebener Schlüssel wird ignoriert', 'MeterTypeIn', '$meter ?? ', '');
 $gm('Eingestellter Zählertyp wird ignoriert', 'MeterTypeIn', "\$meter ?? \$this->ReadPropertyString('Meter')", "\$meter ?? ''");
 $gm('Modbus-Weg: HTTP-Zähler zählen als Modbus', 'UsesModbus', '            && !$this->IsHttpMeter($meter)' . "\n", '');
-$gm('Modbus-Weg: MQTT-Zähler zählen als Modbus', 'UsesModbus', "\n            && !\$this->IsMqttMeter(\$meter);", ';');
+$gm('Modbus-Weg: MQTT-Zähler zählen als Modbus', 'UsesModbus', "\n            && !\$this->IsMqttMeter(\$meter)", '');
+$gm('Modbus-Weg: Speedwire-Zähler zählen als Modbus', 'UsesModbus', "\n            && !\$this->IsSpeedwireMeter(\$meter)", '');
+$gm('Speedwire-Gruppe nimmt die MQTT-Liste', 'IsSpeedwireMeter', 'self::SPEEDWIRE_METERS', 'self::MQTT_METERS');
 
 // ---- Gerätesuche ----------------------------------------------------------------------------------------------------
 $ts = 'test-ref-suche.php';

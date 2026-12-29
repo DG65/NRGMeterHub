@@ -1,7 +1,7 @@
 <?php
 /**
  * Mutationsproben für die AUFRUFSTELLEN der Zählerart-Weichen (Umbau 4, 0.39.8): an jeder Stelle, die IsCloudMeter(), IsHttpMeter(),
- * IsMqttMeter(), IsWritableMeter(), HasRpcValidTime() oder IsSinglePhaseType() fragt, wird die Antwort umgedreht. Mindestens ein
+ * IsMqttMeter(), IsSpeedwireMeter(), IsWritableMeter(), HasRpcValidTime() oder IsSinglePhaseType() fragt, wird die Antwort umgedreht. Mindestens ein
  * Prüfstand muss rot werden; wer überlebt, zeigt eine Stelle, die kein Test absichert.
  *
  *   php .tools/ref/mutate-weichen-stellen.php            # alle, 6 parallel
@@ -9,7 +9,7 @@
  */
 $root = dirname(__DIR__, 2);
 $files = ['MeterHub/module.php', 'libs/MeterHubInexogy.php', 'libs/MeterHubArchive.php'];
-$re = '/\$this->(IsCloudMeter|IsHttpMeter|IsMqttMeter|IsWritableMeter|HasRpcValidTime|IsSinglePhaseType)\(([^()]*)\)/';
+$re = '/\$this->(IsCloudMeter|IsHttpMeter|IsMqttMeter|IsSpeedwireMeter|IsWritableMeter|HasRpcValidTime|IsSinglePhaseType)\(([^()]*)\)/';
 $sites = [];
 foreach ($files as $f) {
     $src = file_get_contents("$root/$f");
@@ -24,7 +24,7 @@ $tests = array_map('basename', glob("$root/.tools/test-*.php"));
 if (($argv[1] ?? '') === 'run') {
     [$f, $off, $len, $text, $line] = $sites[(int)$argv[2]];
     $tree = sys_get_temp_dir() . '/mhsite_' . getmypid();
-    foreach (['MeterHub', 'MeterHubVirtual', 'MeterHubDiscovery', 'MeterHubBridge', 'MeterHubMqttBridge', 'MeterHubEstimate', 'libs', '.tools', '.tools/ref', '.tools/fixtures', '.tools/fixtures/powercalc'] as $dir) {
+    foreach (['MeterHub', 'MeterHubVirtual', 'MeterHubDiscovery', 'MeterHubBridge', 'MeterHubMqttBridge', 'MeterHubSpeedwireBridge', 'MeterHubEstimate', 'libs', '.tools', '.tools/ref', '.tools/fixtures', '.tools/fixtures/powercalc'] as $dir) {
         @mkdir("$tree/$dir", 0777, true);
         foreach (glob("$root/$dir/*") as $g) { if (is_file($g)) { copy($g, "$tree/$dir/" . basename($g)); } }
     }

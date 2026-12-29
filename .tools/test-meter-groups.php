@@ -101,6 +101,7 @@ $expected = [
     'IsCloudMeter'    => ['inexogy'],
     'IsHttpMeter'     => ['tasmota'],
     'IsMqttMeter'     => ['shelly_mqtt'],
+    'IsSpeedwireMeter' => ['sma_speedwire'],
     'IsWritableMeter' => ['bluelog_rpc', 'bluelog_powercontrol'],
     'HasRpcValidTime' => ['bluelog_rpc'],
     'IsSinglePhaseType' => ['eastron_sdm120', 'eastron_sdm220', 'eastron_sdm230', 'tasmota'],
@@ -122,7 +123,7 @@ foreach ($keys as $key) {
         $want = in_array($key, $members, true);
         if (call($hub, $m) !== $want || call($hub, $m, $key) !== $want) { $ok = false; $bad .= " $m"; }
     }
-    $modbus = !in_array($key, array_merge($expected['IsCloudMeter'], $expected['IsHttpMeter'], $expected['IsMqttMeter']), true);
+    $modbus = !in_array($key, array_merge($expected['IsCloudMeter'], $expected['IsHttpMeter'], $expected['IsMqttMeter'], $expected['IsSpeedwireMeter']), true);
     if (call($hub, 'UsesModbus') !== $modbus) { $ok = false; $bad .= ' UsesModbus'; }
     check("'$key': Gruppen und Modbus-Weg stimmen (Eigenschaft und übergebener Schlüssel)", $ok, trim($bad));
 }

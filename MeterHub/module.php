@@ -3054,6 +3054,193 @@ class MHUB_ShellyMqttDriver implements MHUB_MeterDriverInterface
 }
 
 // ---------------------------------------------------------------------------
+// MHUB_SmaSpeedwireClient / MHUB_SmaSpeedwireDriver — SMA Sunny Home Manager 2.0 und SMA Energy Meter (experimentell)
+//
+// Die Geräte senden ihre Werte von selbst per Multicast; MeterHubSpeedwireBridge empfängt sie, hier wird nur der letzte
+// Stand abgeholt. Kennungen und Auflösung laut SMA „EMETER-Protocol-TI-en-10" (siehe Brücke); die Werte kommen bereits
+// in W, var, VA, A, V, Hz und kWh an. Bezug ist „+", Einspeisung „−". Noch an keinem Gerät bestätigt.
+// ---------------------------------------------------------------------------
+
+class MHUB_SmaSpeedwireClient
+{
+    /** Die Geräte senden mindestens jede Sekunde; so lange ohne Telegramm heißt: es kommt nichts mehr an. */
+    public const STALE_AFTER = 60;
+
+    private $bridgeId;
+    private $serial;
+    private $lastError = '';
+
+    public function __construct(int $bridgeId, string $serial)
+    {
+        $this->bridgeId = $bridgeId;
+        $this->serial   = trim($serial);
+    }
+
+    public function getLastError(): string
+    {
+        return $this->lastError;
+    }
+
+    /** Letzter Stand des Geräts ('serial', 'age', 'values') oder null mit Fehlertext. */
+    public function getDevice(): ?array
+    {
+        $this->lastError = '';
+        if ($this->bridgeId <= 0) {
+            $this->lastError = MHUB_Text::t('No SMA Speedwire bridge selected.');
+            return null;
+        }
+        if (!function_exists('MHUBS_GetDevice') || !@IPS_InstanceExists($this->bridgeId)) {
+            $this->lastError = MHUB_Text::t('The selected SMA Speedwire bridge does not exist.');
+            return null;
+        }
+        $r = json_decode((string)@MHUBS_GetDevice($this->bridgeId, $this->serial), true);
+        if (!is_array($r) || empty($r['ok'])) {
+            $serials = is_array($r) ? implode(', ', (array)($r['serials'] ?? [])) : '';
+            switch (is_array($r) ? (string)($r['error'] ?? '') : '') {
+                case 'not_connected':
+                    $this->lastError = MHUB_Text::t('The bridge is not connected to a Multicast Socket.');
+                    break;
+                case 'parent_inactive':
+                    $this->lastError = MHUB_Text::t('The Multicast Socket is not active.');
+                    break;
+                case 'several':
+                    $this->lastError = MHUB_Text::t('Several SMA devices are sending — enter the serial number of the one to read (received: %s).', $serials);
+                    break;
+                case 'unknown_serial':
+                    $this->lastError = MHUB_Text::t('Nothing received from serial number %s (received: %s).', $this->serial, $serials);
+                    break;
+                default:
+                    $this->lastError = MHUB_Text::t('Nothing received yet — is the Home Manager or Energy Meter in the same network as Symcon?');
+            }
+            return null;
+        }
+        if ((int)($r['age'] ?? 0) > self::STALE_AFTER) {
+            $this->lastError = MHUB_Text::t('The last message is %d s old — the device sends nothing any more.', (int)$r['age']);
+            return null;
+        }
+        return ['serial' => (int)($r['serial'] ?? 0), 'age' => (int)($r['age'] ?? 0), 'values' => is_array($r['values'] ?? null) ? $r['values'] : []];
+    }
+}
+
+class MHUB_SmaSpeedwireDriver implements MHUB_MeterDriverInterface
+{
+    public function getBaseVars()
+    {
+        return [
+            ['power_total',   'Total active power',  'F', 'NRG.Watt', true,  'total',  'OBIS 1.4.0 − 2.4.0'],
+            ['energy_import', 'Active energy import', 'F', 'NRG.kWh', true,  'energy', 'OBIS 1.8.0'],
+            ['energy_export', 'Active energy export', 'F', 'NRG.kWh', true,  'energy', 'OBIS 2.8.0'],
+            ['connected',     'Connection',           'B', '~Alert.Reversed', false, 'errors', ''],
+        ];
+    }
+
+    public function getOptionalGroups()
+    {
+        $phase = function (string $ident, string $caption, string $profile, string $cat, string $obis): array {
+            return [$ident, $caption, 'F', $profile, false, $cat, 'OBIS ' . $obis];
+        };
+        return [
+            'GroupElectrical' => ['caption' => 'Voltage and current (average)', 'vars' => [
+                ['voltage_avg', 'Average voltage', 'F', 'NRG.Volt',   false, 'total', 'OBIS 32/52/72.4.0'],
+                ['current_avg', 'Average current', 'F', 'NRG.Ampere', false, 'total', 'OBIS 31/51/71.4.0'],
+                ['frequency',   'Frequency',       'F', 'MHB.Hz',     false, 'total', 'OBIS 14.4.0'],
+                ['pf_total',    'Total power factor', 'F', 'MHB.PF',  false, 'total', 'OBIS 13.4.0'],
+            ]],
+            'GroupPowerPhase' => ['caption' => 'Active power per phase', 'vars' => [
+                $phase('p_l1', 'Active power L1', 'NRG.Watt', 'power', '21.4.0 − 22.4.0'),
+                $phase('p_l2', 'Active power L2', 'NRG.Watt', 'power', '41.4.0 − 42.4.0'),
+                $phase('p_l3', 'Active power L3', 'NRG.Watt', 'power', '61.4.0 − 62.4.0'),
+            ]],
+            'GroupVoltagePhase' => ['caption' => 'Voltage per phase', 'vars' => [
+                $phase('u_l1_n', 'Voltage L1', 'NRG.Volt', 'voltage', '32.4.0'),
+                $phase('u_l2_n', 'Voltage L2', 'NRG.Volt', 'voltage', '52.4.0'),
+                $phase('u_l3_n', 'Voltage L3', 'NRG.Volt', 'voltage', '72.4.0'),
+            ]],
+            'GroupCurrentPhase' => ['caption' => 'Current per phase', 'vars' => [
+                $phase('i_l1', 'Current L1', 'NRG.Ampere', 'current', '31.4.0'),
+                $phase('i_l2', 'Current L2', 'NRG.Ampere', 'current', '51.4.0'),
+                $phase('i_l3', 'Current L3', 'NRG.Ampere', 'current', '71.4.0'),
+            ]],
+            'GroupEnergyPhase' => ['caption' => 'Energy per phase (import/export)', 'vars' => [
+                ['energy_import_l1', 'Active energy import L1',  'F', 'NRG.kWh', true, 'energy', 'OBIS 21.8.0'],
+                ['energy_export_l1', 'Active energy export L1', 'F', 'NRG.kWh', true, 'energy', 'OBIS 22.8.0'],
+                ['energy_import_l2', 'Active energy import L2',  'F', 'NRG.kWh', true, 'energy', 'OBIS 41.8.0'],
+                ['energy_export_l2', 'Active energy export L2', 'F', 'NRG.kWh', true, 'energy', 'OBIS 42.8.0'],
+                ['energy_import_l3', 'Active energy import L3',  'F', 'NRG.kWh', true, 'energy', 'OBIS 61.8.0'],
+                ['energy_export_l3', 'Active energy export L3', 'F', 'NRG.kWh', true, 'energy', 'OBIS 62.8.0'],
+            ]],
+        ];
+    }
+
+    public function getProfiles()    { return []; }
+    public function getEnumProfiles(){ return []; }
+
+    private static function num(array $v, string $key): ?float
+    {
+        return isset($v[$key]) && (is_int($v[$key]) || is_float($v[$key])) ? (float)$v[$key] : null;
+    }
+
+    /** Bezug minus Einspeisung; null, wenn keiner von beiden gesendet wurde. */
+    private static function net(array $v, int $index): ?float
+    {
+        $imp = self::num($v, $index . '.4');
+        $exp = self::num($v, ($index + 1) . '.4');
+        return ($imp === null && $exp === null) ? null : (float)$imp - (float)$exp;
+    }
+
+    public function readFast($client, $hub)
+    {
+        $d = $client->getDevice();
+        if ($d === null) {
+            $hub->SetVarBool('connected', false);
+            return false;
+        }
+        $hub->SetVarBool('connected', true);
+        $v = $d['values'];
+        $power = self::net($v, 1);
+        if ($power !== null) { $hub->SetVarFloat('power_total', $power); }
+        $volt = []; $cur = [];
+        foreach ([1 => 20, 2 => 40, 3 => 60] as $i => $off) {
+            $p = self::net($v, $off + 1);
+            $u = self::num($v, ($off + 12) . '.4');
+            $c = self::num($v, ($off + 11) . '.4');
+            if ($p !== null && $hub->GroupActive('GroupPowerPhase')) { $hub->SetVarFloat('p_l' . $i, $p); }
+            if ($u !== null) { $volt[] = $u; if ($hub->GroupActive('GroupVoltagePhase')) { $hub->SetVarFloat('u_l' . $i . '_n', $u); } }
+            if ($c !== null) { $cur[]  = $c; if ($hub->GroupActive('GroupCurrentPhase')) { $hub->SetVarFloat('i_l' . $i, $c); } }
+        }
+        if ($hub->GroupActive('GroupElectrical')) {
+            if ($volt) { $hub->SetVarFloat('voltage_avg', array_sum($volt) / count($volt)); }
+            if ($cur)  { $hub->SetVarFloat('current_avg', array_sum($cur) / count($cur)); }
+            $hz = self::num($v, '14.4');
+            if ($hz !== null) { $hub->SetVarFloat('frequency', $hz); }
+            $pf = self::num($v, '13.4');
+            if ($pf !== null) { $hub->SetVarFloat('pf_total', $pf); }
+        }
+        return true;
+    }
+
+    public function readSlow($client, $hub)
+    {
+        $d = $client->getDevice();
+        if ($d === null) {
+            return;
+        }
+        $v = $d['values'];
+        $pairs = [['energy_import', '1.8'], ['energy_export', '2.8']];
+        if ($hub->GroupActive('GroupEnergyPhase')) {
+            foreach ([1 => 20, 2 => 40, 3 => 60] as $i => $off) {
+                $pairs[] = ['energy_import_l' . $i, ($off + 1) . '.8'];
+                $pairs[] = ['energy_export_l' . $i, ($off + 2) . '.8'];
+            }
+        }
+        foreach ($pairs as [$ident, $key]) {
+            $kwh = self::num($v, $key);
+            if ($kwh !== null) { $hub->SetVarEnergykWh($ident, $kwh); }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // MHUB_BlueLogScadaInverterDriver — Meteocontrol blue'Log, SCADA-Schnittstelle
 // (Lizenz 557.009), Wechselrichter-Registerblock.
 //
@@ -3650,6 +3837,7 @@ class MeterHub extends IPSModule
         'goe_controller'   => 'MHUB_GoeControllerDriver',
         'tasmota'          => 'MHUB_TasmotaDriver',
         'shelly_mqtt'      => 'MHUB_ShellyMqttDriver',
+        'sma_speedwire'    => 'MHUB_SmaSpeedwireDriver',
         'inexogy'          => 'MHUB_InexogyDriver',
         'bluelog_scada_inverter' => 'MHUB_BlueLogScadaInverterDriver',
         'bluelog_scada_meter'    => 'MHUB_BlueLogScadaMeterDriver',
@@ -3683,6 +3871,7 @@ class MeterHub extends IPSModule
         'goe_controller'   => 'go-e Controller',
         'tasmota'          => 'Tasmota (HTTP)',
         'shelly_mqtt'      => 'Shelly (MQTT, experimental)',
+        'sma_speedwire'    => 'SMA Home Manager / Energy Meter (experimental)',
         'inexogy'          => 'Inexogy / Discovergy (Cloud)',
         'bluelog_scada_inverter' => 'Meteocontrol blue\'Log SCADA – inverter',
         'bluelog_scada_meter'    => 'Meteocontrol blue\'Log SCADA – meter',
@@ -3816,6 +4005,8 @@ class MeterHub extends IPSModule
         $this->RegisterPropertyInteger('MqttBridgeID', 0);
         $this->RegisterPropertyString('MqttTopic', '');
         $this->RegisterPropertyInteger('MqttChannel', 0);
+        $this->RegisterPropertyInteger('SmaBridgeID', 0);
+        $this->RegisterPropertyString('SmaSerial', '');
         $this->RegisterPropertyInteger('BridgeInstanceID', 0);
         $this->RegisterPropertyInteger('GatewayPick', 0); // nur Formular-Eingabe für CreateBridge()
 
@@ -4210,6 +4401,9 @@ class MeterHub extends IPSModule
         if ($this->IsMqttMeter()) {
             return $this->ReadPropertyInteger('MqttBridgeID') > 0 && trim($this->ReadPropertyString('MqttTopic')) !== '';
         }
+        if ($this->IsSpeedwireMeter()) {
+            return $this->SpeedwireBridgeID($this->ReadPropertyInteger('SmaBridgeID')) > 0;
+        }
         if ($this->IsHttpMeter()) {
             return $this->ReadPropertyString('Host') !== '';
         }
@@ -4285,7 +4479,7 @@ class MeterHub extends IPSModule
     /** Nur Geräte, die direkt über ihre IP-Adresse angesprochen werden (Modbus TCP direkt, HTTP) — nicht Cloud, MQTT oder Gateway. */
     private function UsesIpAddress(): bool
     {
-        return !$this->IsCloudMeter() && !$this->IsMqttMeter() && ($this->IsHttpMeter() || $this->ReadPropertyString('ConnectionMode') !== 'gateway');
+        return !$this->IsCloudMeter() && !$this->IsMqttMeter() && !$this->IsSpeedwireMeter() && ($this->IsHttpMeter() || $this->ReadPropertyString('ConnectionMode') !== 'gateway');
     }
 
     /** Kam vom Gerät gar keine Antwort? Eine Modbus-Ausnahme oder HTTP-Fehlerseite ist eine Antwort und zählt nicht. */
@@ -4459,7 +4653,8 @@ class MeterHub extends IPSModule
         $meter = $this->ReadPropertyString('Meter');
         return !$this->IsCloudMeter($meter)
             && !$this->IsHttpMeter($meter)
-            && !$this->IsMqttMeter($meter);
+            && !$this->IsMqttMeter($meter)
+            && !$this->IsSpeedwireMeter($meter);
     }
 
     /**
@@ -4749,7 +4944,7 @@ class MeterHub extends IPSModule
         if ($ok) {
             return MHUB_Text::t('✅ Connection successful, values updated (%s).', date('H:i:s'));
         }
-        if (($this->IsHttpMeter() || $this->IsMqttMeter()) && method_exists($mb, 'getLastError')) {
+        if (($this->IsHttpMeter() || $this->IsMqttMeter() || $this->IsSpeedwireMeter()) && method_exists($mb, 'getLastError')) {
             return MHUB_Text::t('❌ Connection failed — %s', $mb->getLastError());
         }
         return $this->ReadPropertyString('ConnectionMode') === 'gateway'
@@ -5056,7 +5251,8 @@ The function is still set to "none" there — deliberately, because otherwise th
         $isCloud = $this->IsCloudMeter();
         $isHttp  = $this->IsHttpMeter();
         $isMqtt  = $this->IsMqttMeter();
-        $noModbus = $isHttp || $isMqtt;
+        $isSma   = $this->IsSpeedwireMeter();
+        $noModbus = $isHttp || $isMqtt || $isSma;
         $connectionMode = $noModbus ? 'direct' : $this->ReadPropertyString('ConnectionMode');   // HTTP-/MQTT-Geräte kennen den Symbox-Weg nicht
 
         // Vorschlagsliste für "Standort": geteilter Pool über MeterHub UND
@@ -5185,7 +5381,7 @@ The function is still set to "none" there — deliberately, because otherwise th
             ['type' => 'SelectInstance', 'name' => 'BridgeInstanceID', 'visible' => !$isCloud && $connectionMode === 'gateway', 'caption' => 'NRG-Stack bridge to the ModBus gateway', 'moduleID' => self::BRIDGE_GUID, 'onChange' => 'MHUB_OnChangeBridge($id, $BridgeInstanceID);'],
             ['type' => 'Label', 'name' => 'BridgeStatusLine', 'visible' => !$isCloud && $connectionMode === 'gateway', 'caption' => $this->BridgeStatusLine($this->ReadPropertyInteger('BridgeInstanceID'))],
             ['type' => 'Label', 'name' => 'UnitIdAutoLine', 'visible' => !$isCloud && $connectionMode === 'gateway', 'caption' => $this->UnitIdAutoLine($this->ReadPropertyInteger('BridgeInstanceID')), 'color' => self::AutoLineColor($this->UnitIdAutoLine($this->ReadPropertyInteger('BridgeInstanceID')))],
-            ['type' => 'ValidationTextBox', 'name' => 'Host', 'visible' => !$isCloud && !$isMqtt && $connectionMode !== 'gateway', 'caption' => 'IP address', 'validate' => ($isCloud || $noModbus || $connectionMode === 'gateway') ? '' : '^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$'],
+            ['type' => 'ValidationTextBox', 'name' => 'Host', 'visible' => !$isCloud && !$isMqtt && !$isSma && $connectionMode !== 'gateway', 'caption' => 'IP address', 'validate' => ($isCloud || $noModbus || $connectionMode === 'gateway') ? '' : '^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$'],
             ['type' => 'NumberSpinner', 'name' => 'Port', 'visible' => !$isCloud && !$noModbus && $connectionMode !== 'gateway', 'caption' => 'TCP port', 'minimum' => 1, 'maximum' => 65535],
             ['type' => 'NumberSpinner', 'name' => 'UnitId', 'visible' => !$isCloud && !$noModbus && $connectionMode !== 'gateway', 'caption' => 'Unit ID', 'minimum' => 1, 'maximum' => 247],
             ['type' => 'Label', 'name' => 'MqttHint', 'visible' => $isMqtt, 'caption' => '🧪 Shelly via MQTT (experimental): the device sends its data to the MQTT server of Symcon, MeterHub only listens through the bridge — nothing is published or switched. Confirmed on a Shelly Plus Plug S; the other models are derived from the Shelly documentation and not yet tested. For Shelly Gen2/Gen3/Pro (e.g. Pro 3EM, Pro EM, Plus/Pro plugs with power metering). Set up MQTT in the Shelly web interface (Settings → MQTT), create the bridge, connect it to the MQTT server and enter the MQTT prefix of the device here. Shelly sends only changes and energy counters less often than power.'],
@@ -5193,6 +5389,10 @@ The function is still set to "none" there — deliberately, because otherwise th
             ['type' => 'ValidationTextBox', 'name' => 'MqttTopic', 'visible' => $isMqtt, 'caption' => 'MQTT prefix of the device (e.g. shellypro3em-aabbccddeeff)', 'onChange' => 'MHUB_OnChangeMqtt($id, $MqttBridgeID, $MqttTopic, $MqttChannel);'],
             ['type' => 'NumberSpinner', 'name' => 'MqttChannel', 'visible' => $isMqtt, 'caption' => 'Channel (0 = first meter/switch of the device)', 'minimum' => 0, 'maximum' => 7, 'onChange' => 'MHUB_OnChangeMqtt($id, $MqttBridgeID, $MqttTopic, $MqttChannel);'],
             ['type' => 'Label', 'name' => 'MqttStatusLine', 'visible' => $isMqtt, 'caption' => $this->MqttStatusLine($this->ReadPropertyInteger('MqttBridgeID'), $this->ReadPropertyString('MqttTopic'), $this->ReadPropertyInteger('MqttChannel'))],
+            ['type' => 'Label', 'name' => 'SmaHint', 'visible' => $isSma, 'caption' => '🧪 SMA Home Manager 2.0 / Energy Meter (experimental): the device sends its values into the network by itself, MeterHub only listens through the bridge — nothing is switched on at the device and nothing is written. Device and Symcon must be in the same network.'],
+            ['type' => 'SelectInstance', 'name' => 'SmaBridgeID', 'visible' => $isSma, 'caption' => 'NRG-Stack MeterHub bridge (SMA Speedwire)', 'moduleID' => self::SPEEDWIRE_BRIDGE_GUID, 'onChange' => 'MHUB_OnChangeSpeedwire($id, $SmaBridgeID, $SmaSerial);'],
+            ['type' => 'ValidationTextBox', 'name' => 'SmaSerial', 'visible' => $isSma, 'caption' => 'Serial number (empty = the only device received)', 'onChange' => 'MHUB_OnChangeSpeedwire($id, $SmaBridgeID, $SmaSerial);'],
+            ['type' => 'Label', 'name' => 'SmaStatusLine', 'visible' => $isSma, 'caption' => $this->SpeedwireStatusLine($this->ReadPropertyInteger('SmaBridgeID'), $this->ReadPropertyString('SmaSerial'))],
             ['type' => 'NumberSpinner', 'name' => 'HttpPort', 'visible' => $isHttp, 'caption' => 'HTTP port', 'minimum' => 1, 'maximum' => 65535],
             ['type' => 'Label', 'name' => 'TasmotaHint', 'visible' => $isHttp, 'caption' => 'Tasmota: MeterHub only reads — it asks the device once per interval for its sensor data (Tasmota command "Status 8") and never switches or changes anything. Confirmed on Nous sockets (with and without web password) and an IR reading head. If the device has a web password, enter it below (user "admin"); it is stored out of sight and not shown again. The sensor name and field names further down are only needed if automatic detection finds nothing (typical for an IR reading head: the names come from your own SML script).'],
             ['type' => 'ValidationTextBox', 'name' => 'TasmotaSensor', 'visible' => $isHttp, 'caption' => 'Sensor name (empty = ENERGY or the first sensor with energy fields)'],
@@ -5376,6 +5576,7 @@ The function is still set to "none" there — deliberately, because otherwise th
                         ['caption' => 'go-e Controller', 'value' => 'goe_controller'],
                         ['caption' => 'Tasmota (HTTP)', 'value' => 'tasmota'],
                         ['caption' => 'Shelly (MQTT, experimental)', 'value' => 'shelly_mqtt'],
+                        ['caption' => 'SMA Home Manager / Energy Meter (experimental)', 'value' => 'sma_speedwire'],
                         ['caption' => 'Inexogy / Discovergy (cloud API, no Modbus)', 'value' => 'inexogy'],
                         ['caption' => 'Meteocontrol blue\'Log SCADA – inverter (SCADA address = unit ID)', 'value' => 'bluelog_scada_inverter'],
                         ['caption' => 'Meteocontrol blue\'Log SCADA – meter (SCADA address = unit ID)', 'value' => 'bluelog_scada_meter'],
@@ -5644,15 +5845,19 @@ The function is still set to "none" there — deliberately, because otherwise th
         }
         $isHttp = $this->IsHttpMeter($meter);
         $isMqtt = $this->IsMqttMeter($meter);
-        $noModbus = $isHttp || $isMqtt;
+        $isSma = $this->IsSpeedwireMeter($meter);
+        $noModbus = $isHttp || $isMqtt || $isSma;
         $isGateway = !$noModbus && $this->ReadPropertyString('ConnectionMode') === 'gateway';
         foreach (['MqttHint', 'MqttBridgeID', 'MqttTopic', 'MqttChannel', 'MqttStatusLine'] as $f) {
             $this->UpdateFormField($f, 'visible', $isMqtt);
         }
+        foreach (['SmaHint', 'SmaBridgeID', 'SmaSerial', 'SmaStatusLine'] as $f) {
+            $this->UpdateFormField($f, 'visible', $isSma);
+        }
         foreach (['HttpPort', 'TasmotaHint', 'TasmotaSensor', 'TasmotaFieldPower', 'TasmotaFieldImport', 'TasmotaFieldExport', 'TasmotaEnergyUnit', 'TasmotaPasswordStatus', 'TasmotaPasswordInput', 'TasmotaPasswordSave', 'TasmotaPasswordClear'] as $f) {
             $this->UpdateFormField($f, 'visible', $isHttp);
         }
-        $this->UpdateFormField('Host', 'visible', !$isCloud && !$isMqtt && !$isGateway);
+        $this->UpdateFormField('Host', 'visible', !$isCloud && !$isMqtt && !$isSma && !$isGateway);
         // Nicht nur ausblenden, auch die Pflicht-Regex entschärfen — falls
         // sie an einem unsichtbaren Feld trotzdem noch griffe.
         $this->UpdateFormField('Host', 'validate', ($isCloud || $isGateway || $noModbus) ? '' : '^\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}$');
@@ -5804,6 +6009,44 @@ The function is still set to "none" there — deliberately, because otherwise th
         }
         $unit = isset($st['unitId']) && $st['unitId'] !== null ? (string)(int)$st['unitId'] : MHUB_Text::t('not readable');
         return MHUB_Text::t('✅ Bridge %s → ModBus gateway %s active, unit ID %s (source: property "DeviceID" at the gateway).', $bridge, $gateway, $unit);
+    }
+
+    /** Gewählte Speedwire-Brücke; ohne Auswahl die einzige vorhandene (0 = keine oder mehrere). */
+    private function SpeedwireBridgeID(int $selected): int
+    {
+        if ($selected > 0) {
+            return $selected;
+        }
+        $all = IPS_GetInstanceListByModuleID(self::SPEEDWIRE_BRIDGE_GUID);
+        return count($all) === 1 ? (int)$all[0] : 0;
+    }
+
+    /** Statuszeile des Speedwire-Wegs (SUITE.md: Verbund-Verbindungen sichtbar machen): live aus der Brücke berechnet. */
+    private function SpeedwireStatusLine(int $selected, string $serial): string
+    {
+        $bridgeId = $this->SpeedwireBridgeID($selected);
+        if ($bridgeId <= 0) {
+            return MHUB_Text::t('⛔ No SMA Speedwire bridge — create one instance "NRG-Stack MeterHub bridge (SMA Speedwire)" (if there are several, select one here). Without it this instance reads nothing.');
+        }
+        if (!IPS_InstanceExists($bridgeId)) {
+            return MHUB_Text::t('⛔ The selected bridge #%d no longer exists — create a new one or choose another. Until then this instance reads nothing.', $bridgeId);
+        }
+        $bridge = MHUB_Text::t('#%d "%s"', $bridgeId, IPS_GetName($bridgeId));
+        if (!function_exists('MHUBS_GetDevice')) {
+            return MHUB_Text::t('⚠️ Bridge %s selected, but the bridge module is not loaded — reload the library in the module management.', $bridge);
+        }
+        $client = new MHUB_SmaSpeedwireClient($bridgeId, $serial);
+        $dev = $client->getDevice();
+        if ($dev === null) {
+            return MHUB_Text::t('⚠️ Bridge %s: %s', $bridge, $client->getLastError());
+        }
+        return MHUB_Text::t('✅ Bridge %s receives the device with serial number %s (last message %d s ago).', $bridge, (string)$dev['serial'], $dev['age']);
+    }
+
+    /** Auswahl/Eingabe im offenen Formular geändert — die Zeile folgt der Eingabe, nicht dem Speicherstand. */
+    public function OnChangeSpeedwire(int $bridgeId, string $serial)
+    {
+        $this->UpdateFormField('SmaStatusLine', 'caption', $this->SpeedwireStatusLine($bridgeId, $serial));
     }
 
     /** Statuszeile des MQTT-Wegs (SUITE.md: Verbund-Verbindungen sichtbar machen): live aus der Brücke berechnet. */
@@ -6051,6 +6294,9 @@ The function is still set to "none" there — deliberately, because otherwise th
                 $this->ReadAttributeString('InexogyToken'),
                 $this->ReadAttributeString('InexogyTokenSecret')
             );
+        }
+        if ($this->IsSpeedwireMeter()) {
+            return new MHUB_SmaSpeedwireClient($this->SpeedwireBridgeID($this->ReadPropertyInteger('SmaBridgeID')), $this->ReadPropertyString('SmaSerial'));
         }
         if ($this->IsMqttMeter()) {
             return new MHUB_ShellyMqttClient($this->ReadPropertyInteger('MqttBridgeID'), $this->ReadPropertyString('MqttTopic'), $this->ReadPropertyInteger('MqttChannel'));
@@ -6563,6 +6809,9 @@ The function is still set to "none" there — deliberately, because otherwise th
     // Zähler, die ihre Daten per MQTT senden: nicht abgefragt, sondern über MeterHubMqttBridge mitgehört.
     private const MQTT_METERS = ['shelly_mqtt'];
     private const MQTT_BRIDGE_GUID = '{EF16A82F-4B66-4722-91C7-CB9518E2F807}';
+    // Zähler, die von selbst per Multicast senden (SMA Speedwire): über MeterHubSpeedwireBridge empfangen.
+    private const SPEEDWIRE_METERS = ['sma_speedwire'];
+    private const SPEEDWIRE_BRIDGE_GUID = '{1D59CF46-3386-4A9D-A707-19742E592081}';
     // Zählertypen mit Sollwert-Schreibzugriff (blue'Log RPC/Power Control) —
     // steuert Formular-Sichtbarkeit des Sollwert-Panels (GetConfigurationForm()/
     // OnChangeMeter()). Ob der TREIBER tatsächlich schreibt, prüft der Code
@@ -6597,6 +6846,12 @@ The function is still set to "none" there — deliberately, because otherwise th
     private function IsMqttMeter(?string $meter = null): bool
     {
         return $this->MeterTypeIn(self::MQTT_METERS, $meter);
+    }
+
+    /** Zähler, der per SMA Speedwire sendet (über die Speedwire-Brücke empfangen). */
+    private function IsSpeedwireMeter(?string $meter = null): bool
+    {
+        return $this->MeterTypeIn(self::SPEEDWIRE_METERS, $meter);
     }
 
     /** Zählertyp mit Sollwert-Schreibzugriff (blue'Log). */

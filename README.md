@@ -94,6 +94,7 @@ Ein herzliches Dankeschön an **Sepp Lausch** ([seppm im Symcon-Forum](https://c
 | **Shelly Pro 3EM** | Summen-Wirkleistung, Ø U/I, Frequenz, Energie Bezug/Abgabe, optional U/I/P je Phase sowie **Energiezähler je Phase** | **FC 0x04**, Float32 **wortgetauscht (CDAB)**; Wire-Adressen = Doku − 30000 (Messwerte ab 1011, Energie-Summe 1162/1164, je Phase 1182/1184 · 1202/1204 · 1222/1224). An echtem Gerät (Gen3) verifiziert. **Modbus TCP am Gerät aktivieren** (Einstellungen → Modbus, Port 502). |
 | **Tasmota (HTTP)** | Zähler/Steckdosen mit Tasmota-Firmware (z. B. Nous A1T) und IR-Lesekopf mit SML-Skript: Wirkleistung (bei mehreren Phasen Summe), Energie Bezug/Abgabe, Ø U/I bzw. je Phase | **Kein Modbus**: eine HTTP-Abfrage (`Status 8`) je Takt im lokalen Netz, nur lesend. Standardblock `ENERGY` wird automatisch erkannt; bei SML-Skripten Sensor- und Feldnamen eintragen. **An echten Geräten bestätigt:** Nous-Steckdosen (mit und ohne Web-Passwort) und ein IR-Lesekopf mit SML-Skript (Test dallard, 15.11.2026). Das Format stammt sonst aus der Tasmota-Dokumentation, andere Geräte und Firmware-Stände können abweichen. Ein Web-Passwort am Gerät (Benutzer `admin`) trägst du im Formular ein; es wird nicht sichtbar abgelegt und als Parameter der Abfrage mitgeschickt (im lokalen Netz im Klartext, so verlangt es Tasmota). |
 | **Shelly (MQTT, experimentell)** | Shelly Gen2/Gen3/Pro: Pro 3EM, Pro EM, Plus-/Pro-Steckdosen mit Leistungsmessung (`em`, `em1`, `pm1`, `switch`): Wirkleistung (bei Dreiphasen Summe), Energie Bezug/Abgabe, Spannung/Strom, optional je Phase | **Kein Abfragen, sondern Mithören:** Das Gerät sendet per MQTT an den MQTT-Server von Symcon, die Brücke `MeterHubMqttBridge` führt die Änderungsmeldungen (`events/rpc`) zusammen. Nur lesend, es wird nichts veröffentlicht. **An einer Shelly Plus Plug S bestätigt** (Transport, Leistung, Spannung, Zählerstand; Test dallard, 15.11.2026). Alle übrigen Modelle, darunter Pro 3EM und Pro EM, sind aus der Shelly-Dokumentation abgeleitet und noch nicht an echten Geräten gemessen, deshalb bleibt der Zählertyp „experimentell“. Geräte mit nur einem Kanal (Steckdose, 1PM, EM50) gelten als einphasig. Gen1 wird nicht unterstützt. Für den Pro 3EM bleibt Modbus der bessere Weg (Energiezähler je Phase). |
+| **SMA Home Manager / Energy Meter (experimentell)** | SMA Sunny Home Manager 2.0 und SMA Energy Meter: Gesamtleistung (Bezug „+“, Einspeisung „−“), Energie Bezug/Einspeisung, optional Spannung/Strom/Leistung/Energie je Phase, Frequenz, Leistungsfaktor | **Kein Abfragen, sondern Mithören:** Das Gerät sendet seine Werte von selbst ins Netzwerk (Speedwire, Multicast 239.12.255.254, Port 9522), die Brücke `MeterHubSpeedwireBridge` empfängt sie. Nur lesend, am Gerät wird nichts eingestellt. Aus der SMA-Protokollbeschreibung „EMETER“ abgeleitet, **noch an keinem Gerät bestätigt**. Symcon muss im selben Netz sein wie das Gerät. |
 | **go-e Controller** | Kern aus der Kategorie **Grid** (Wirkleistung, Energie Bezug/Abgabe), Ø U/I, optional U je Phase + N, I je Phase + N, **Stromsensoren 1–6** (I/P/cos φ) und die Kategorien **Home/Car/Relais/Solar/Akku** (Leistung + Energie Ein/Aus) | **FC 0x04**, Float32/Float64 Big-Endian; Wire-Adresse = Doku − 30001 (Spannungen ab 1000, Sensoren ab 1010, Kategorie-Blöcke im 26er-Raster ab 1046). Keine Frequenz (Register nicht implementiert); unbelegte Register liefern NaN statt Fehler und werden verworfen. An echtem Gerät verifiziert. **Modbus TCP am Gerät aktivieren** (go-e-App: Internet → Erweiterte Einstellungen → Modbus; danach ggf. einmal aus-/einschalten). Die go-e-**Wallboxen** bedient das Schwestermodul ChargerHub. |
 
 | **Inexogy / Discovergy** (Cloud) | Bezug/Einspeisung (kumulativ, kWh), Gesamtleistung, optional Leistung und Spannung je Phase | **Kein Modbus** — Cloud-API (`api.inexogy.com`) über **OAuth 1.0a**. E-Mail und Passwort einmal im Fenster „Anmelden und Zähler abrufen“ eingeben; das Passwort wird nicht gespeichert, danach reichen die Zugriffs-Token. Skripte nutzen `MHUB_InexogyLoginWithPassword($id, $email, $passwort)`. Wird ein Token ungültig (HTTP 401, laut Inexogy-Doku möglich), meldet das Formular das klar — aber erst, wenn 5 Minuten lang keine Abfrage gelingt, denn Inexogy lehnt vereinzelt auch gültige Token ab; optional meldet sich MeterHub dann selbst neu an, wenn das Passwort in einem Tresor (Community-Modul „SymconSecrets") liegt — nie in MeterHub selbst. Für das abrechnungsverbindliche iMSys am Netzübergabepunkt; als solches kennzeichnen (Checkbox oben). Skalierung aus dem Alt-Modul verifiziert und gegen echte Zählerwerte geprüft; der OAuth-Handshake ist am eigenen Konto zu bestätigen. |
@@ -275,6 +276,23 @@ gilt als nicht verbunden; meldet sich das Gerät per Last Will offline, ebenso. 
 kommen bei manchen Geräten seltener als die Leistung — bis dahin bleibt die Variable leer. Die
 Brücke hört nur zu (kein Veröffentlichen). Vorgesehen ist der MQTT-**Server** von Symcon; ob ein
 MQTT-Client mit eigenem Broker funktioniert, ist nicht geprüft. Ungetestet an echtem Gerät.
+
+### MeterHubSpeedwireBridge (SMA Home Manager / Energy Meter)
+
+Der Zählertyp **SMA Home Manager / Energy Meter (experimentell)** liest die Werte, die diese Geräte
+von selbst per Multicast ins Netzwerk senden.
+
+1. Eine **„NRG-Stack MeterHub Brücke (SMA Speedwire)“** anlegen. Der dazugehörige **Multicast Socket**
+   wird mit den passenden Werten vorbelegt (Empfangsport 9522, Multicast-Adresse 239.12.255.254) und
+   muss aktiv sein.
+2. In der Brücke prüfen, ob unter „Empfangene Geräte“ das Gerät mit seiner Seriennummer erscheint.
+3. In einer MeterHub-Instanz den Zählertyp „SMA Home Manager / Energy Meter (experimentell)“ wählen.
+   Bei mehreren Geräten zusätzlich die Seriennummer eintragen.
+
+Kommt nichts an: Symcon und das Gerät müssen im selben Netz sein (Multicast geht in der Regel nicht
+über Netzgrenzen, VPN oder Docker ohne Host-Netzwerk), und Netzwerkschalter mit „IGMP Snooping“ können
+die Pakete zurückhalten. Die Auflösung der Werte folgt der SMA-Beschreibung (Leistung 0,1 W); bitte
+beim ersten Gerät mit der Anzeige im Sunny Portal vergleichen.
 
 ## Funktionszuordnung (welcher Verbraucher hängt hier?)
 

@@ -2,6 +2,10 @@
 
 Ältere Versionen: [CHANGELOG-Archiv.md](https://github.com/DG65/NRGMeterHub/blob/beta/CHANGELOG-Archiv.md)
 
+## 0.43.0 (2026-12-29)
+
+- **Neu, experimentell: SMA Sunny Home Manager 2.0 und SMA Energy Meter** als Zählertyp. Die Werte, die das Gerät von selbst ins Netzwerk sendet, empfängt das neue Modul „NRG-Stack MeterHub Brücke (SMA Speedwire)“. Nur lesend. Aus der SMA-Protokollbeschreibung abgeleitet, noch an keinem Gerät bestätigt. Einrichtung: README, Abschnitt „MeterHubSpeedwireBridge“.
+
 ## 0.42.15 (2026-12-27)
 
 - **Die Meldung „Gerät nicht erreichbar“ nennt jetzt den Grund** (Protokoll und Formular): Verbindung abgelehnt, keine Verbindung innerhalb der Wartezeit, verbunden aber keine Antwort, Verbindung vom Gerät abgebrochen oder Anfrage nicht gesendet. Bei Tasmota steht die Netzwerkfehlermeldung dabei. Es ist der Grund beim dritten Lesezyklus ohne Antwort.
